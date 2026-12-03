@@ -87,10 +87,6 @@ Distribution ZIPs are written to `build/distributions/`.
 
 ## Credits
 
-- [Boar](https://github.com/opencollab-incubator/Boar)
-- [GeyserMC](https://github.com/GeyserMC/Geyser)
-- [CloudburstMC Protocol](https://github.com/CloudburstMC/Protocol)
-- [Mojang Bedrock Protocol Docs](https://github.com/Mojang/bedrock-protocol-docs)
 - [Nioney1277](https://github.com/Nioney1277)
 - [GLOBEsg](https://github.com/globesg)
 - [GhostNgEnd](https://github.com/GhostNgEnd)
