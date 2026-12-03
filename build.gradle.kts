@@ -73,7 +73,7 @@ distributions {
     main {
         contents {
             from("nethernet/third_party/go-raknet") {
-                include("LICENSE", "NAVRO_CHANGES.md")
+                include("LICENSE", "NOTICE")
                 into("licenses/go-raknet")
             }
             from(nethernetOutput) {
