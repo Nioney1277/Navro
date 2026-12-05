@@ -17,7 +17,7 @@ permissions:
     description: View NavroProxy prediction debug output
     default: op
   navrobridge.reload:
-    description: Reload NavroProxy configuration
+    description: Reload proxy configuration in game or bridge settings from the backend console
     default: op
   navrobridge.alerts:
     description: Receive NavroProxy alerts in chat

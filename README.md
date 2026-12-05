@@ -56,9 +56,35 @@ Configuration files are generated in `plugins/Navro/`.
 | File | Purpose |
 | --- | --- |
 | `network.yml` | Listener, backend connection and transport settings |
-| `config.yml` | Checks, movement settings and commands |
-| `punishments.yml` | Violation thresholds and punishment actions |
+| `config.yml` | Movement settings and command source |
+| `punishments.yml` | Server-wide check selection, violation thresholds and actions |
 | `messages.yml` | Alerts and command messages |
+
+Enable or disable checks for the whole server in `punishments.yml`, then run `/navro reload`.
+Only checks selected by at least one group's `checks` list run. To disable a check,
+remove it from every matching group or clear its group's list:
+
+```yaml
+Punishments:
+  Timer:
+    checks: []
+    commands: ["1:1 [alert]"]
+```
+
+Use `Punishments: {}` to disable all configurable checks. Clearing or omitting
+`commands` disables punishment actions while keeping the selected checks active.
+Selectors use case-insensitive substrings: `BadPackets` selects every variant;
+`Timer` also selects `NegativeTimer`. `!` excludes matches in its own group only,
+and `*` matches any characters. Another matching group can still enable a check.
+The defaults exclude `NegativeTimer` from the Timer group and `VehiclePrediction`
+from the Prediction group so their counters remain independent.
+
+`Prediction` controls movement correction and dispatches its movement subchecks
+(Phase, GroundSpoof, NoSlow, Velocity, Collisions, Horizonal and Vertical). Keep
+that parent selected when enabling its subchecks. Removing one child does not
+stop correction by its parent or other active checks. Removing `VehiclePrediction`
+from all groups stops vehicle detection and its anticheat corrections. Protocol
+validation, world synchronization and connection timeouts remain active.
 
 Player commands:
 
@@ -90,7 +116,54 @@ backend-auth: pmmp-ng
 backend-signing-key: keys/navro-backend.pem
 ```
 
-Start PocketMine first and wait for the bridge to announce its private listener, then start Navro. Players connect to Navro on TCP `19132` for signaling and UDP `19210–19273` for ICE. The backend's TCP `19608` and its ICE range stay on loopback in this setup.
+Start PocketMine first, confirm it finishes enabling without a private listener error, then start Navro. Players connect to Navro on TCP `19132` for signaling and UDP `19210–19273` for ICE. The backend's TCP `19608` and its ICE range stay on loopback in this setup.
+
+### Nukkit-MOT private NetherNet and bridge reload
+
+Nukkit-MOT uses the same proxy network settings above. Install
+`NavroBackendBridge.jar`, copy the public key into `plugins/NavroBridge/`, and enable
+`private-nethernet.enabled` in that directory's `config.yml`. Keep the Nukkit core's
+`network-settings.nethernet.enabled: true`; the Nukkit bridge reuses its native
+NetherNet implementation. Use the same loopback signaling address and signing-key
+configuration as the PocketMine setup above. If upgrading from the old registration
+name, rename `plugins/NavroFireworkBridge/` to `plugins/NavroBridge/` before starting
+the backend, preserving its configuration, alert preferences and public key.
+
+On either backend, run `navro reload` from the backend console to reload the bridge's
+`trusted-proxy-addresses`, `console-alerts` and `staff-chat-alerts`. The command
+requires `navrobridge.reload`. Restart the backend to change private listener ports,
+bind addresses or keys. In game, `/navro reload` continues to reload the proxy's
+anticheat configuration when command bridging is negotiated.
+
+### Geyser bridge extension
+
+The optional extension in `backend/geyser/extension` adds Navro alerts and player management commands to Geyser. It targets **Geyser 2.12.1 build 1305 / Java 21** and uses Geyser internals to intercept the private bridge channel for trusted upstream peers. Rebuild and test it before changing Geyser versions.
+
+Build with the matching Standalone JAR (the dependency is not included in the extension):
+
+```sh
+python backend/geyser/extension/build.py --geyser-jar /path/to/Geyser-Standalone.jar --skip-tests
+```
+
+Copy `backend/geyser/extension/build/NavroGeyserBridge.jar` into Geyser's `extensions/` directory, then restart Geyser. Its independent settings are generated at `extensions/navrobridge/config.yml`:
+
+```yaml
+trusted-proxy-addresses:
+  - "127.0.0.1"
+  - "::1"
+console-alerts: true
+staff-chat-alerts: true
+```
+
+Only add the numeric IP of an actual trusted Navro proxy. The extension checks the raw Bedrock transport peer, before any forwarded player address. Keep Geyser's Bedrock listener private and Xbox login validation enabled. It does not bypass login authentication. For Navro's signed RakNet identity forwarding, the existing `backend/geyser/navro-floodgate.patch` and `NavroForwardedLogin.java` are still required; this extension handles commands and alerts after login.
+
+Use `commands.source: bridge` in Navro's `config.yml` for `/navro debug <player>`, `/navro debug2 [player]`, `/navro proxyping [player]`, and player `/navro reload`. With `commands.source: proxy`, those commands stay with the proxy. `/navro alert` mutes or unmutes Geyser staff alerts for the current connection. Geyser console `navro reload` reloads only the extension's trust and alert settings; removing a trusted IP detaches its existing bridge sessions. Existing mute choices survive this reload.
+
+Permissions are `navrobridge.debug`, `navrobridge.proxyping`, `navrobridge.reload`, and `navrobridge.alerts`, registered with operator defaults on platforms that support operators. On Standalone, grant them using a compatible Geyser permissions extension. Staff chat alerts reach Geyser-connected players with the alert permission; Java-only staff are outside this extension's scope.
+
+The extension advertises command and alert capabilities separately. It never sends native backend Tick or world-state synchronization messages. Checks requiring actual native backend ticks remain unavailable through this extension alone. The separate NetherNet inspection adapter is unchanged and does not gain this RakNet bridge handshake.
+
+The extension emits no custom startup banner; Geyser may still print its own extension discovery and enable messages. Configuration errors and runtime alerts remain visible.
 
 ## Building
 
@@ -112,6 +185,7 @@ Distribution ZIPs are written to `build/distributions/`.
 
 - [Nioney1277](https://github.com/Nioney1277)
 - [GLOBEsg](https://github.com/globesg)
+- [GhostNgEnd](https://github.com/GhostNgEnd)
 - [huangyxHUTAO](https://github.com/huangyxHUTAO)
 - [Theu5er](https://github.com/Theu5er)
 

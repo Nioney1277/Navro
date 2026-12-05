@@ -391,6 +391,7 @@ public final class SessionState {
     public void setCommandRuntime(ac.navro.proxy.service.command.CommandRuntime runtime) {
         commandRuntime=runtime;
         commandSource=runtime.commandSource();
+        player.setCheckConfiguration(runtime::punishmentConfig);
         player.setViolationSink(event->runtime.violation(this,event));
     }
     public String configuredMessage(String key,java.util.Map<String,?> values) {
@@ -411,10 +412,10 @@ public final class SessionState {
     public void applyCheckConfig() {
         if(commandRuntime==null)return;
         var config=commandRuntime.config();smoothSetback=config.smoothSetback();
-        player.setMaxBalanceAdvantageMs(config.maxBalanceAdvantage());player.setDisabledChecks(config.disabledChecks());
+        player.setMaxBalanceAdvantageMs(config.maxBalanceAdvantage());
         if(authInputPackets!=null) {
             var context=authInputPackets.context();context.maxOffset=config.acceptanceThreshold();
-            context.alertThreshold=config.alertThreshold();context.disabledChecks=config.disabledChecks();
+            context.alertThreshold=config.alertThreshold();
         }
     }
     public int rewindHistorySize() { return commandRuntime==null?20:commandRuntime.config().rewindHistory(); }
@@ -894,14 +895,6 @@ public final class SessionState {
                         vehicleTransitions().acknowledged(mounted.vehicleUniqueId, mounted, exitTeleport);
                 });
             }
-        }
-        if (detectionEnabled) {
-            if (packet instanceof org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket spawn
-                    && ("minecraft:boat".equals(spawn.getIdentifier()) || "minecraft:chest_boat".equals(spawn.getIdentifier())))
-                ac.navro.proxy.prediction.vehicle.BoatParameters.prepare(spawn.getMetadata());
-            else if (packet instanceof SetEntityDataPacket update && entities.get(update.getRuntimeEntityId()) != null
-                    && entities.get(update.getRuntimeEntityId()).boat())
-                ac.navro.proxy.prediction.vehicle.BoatParameters.prepare(update.getMetadata());
         }
         serverEntityPackets.onPacket(packet);
         ac.navro.proxy.network.packets.other.VehiclePackets.onPacketSend(this, packet);

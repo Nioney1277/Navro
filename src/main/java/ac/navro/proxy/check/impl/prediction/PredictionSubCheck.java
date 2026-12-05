@@ -8,11 +8,9 @@ import ac.navro.proxy.prediction.state.PredictionState;
 
 abstract class PredictionSubCheck extends Check {
     protected final PredictionState sample;
-    private final String checkName;
 
     PredictionSubCheck(final PlayerState player, PredictionState sample, final String checkName) {
         super(player, checkName, "", false);
-        this.checkName = checkName;
         this.sample=sample;
     }
 
@@ -22,7 +20,7 @@ abstract class PredictionSubCheck extends Check {
     }
 
     final boolean canCheckState(final float offset) {
-        return sample.tick >= 10
+        return isEnabled() && sample.tick >= 10
                 && Float.isFinite(offset)
                 && offset >= sample.getMaxOffset()
                 && sample.tickSinceBlockResync <= 0
@@ -33,10 +31,6 @@ abstract class PredictionSubCheck extends Check {
     }
 
     final void failCheck(final String verbose) {
-        if (sample.disabledChecks.contains(checkName)) {
-            return;
-        }
-
         fail(verbose);
     }
 

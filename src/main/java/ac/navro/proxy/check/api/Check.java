@@ -33,8 +33,10 @@ public class Check {
 
     public void fail() { fail(""); }
 
+    public final boolean isEnabled() { return player.checkEnabled(getClass(),name,type); }
+
     protected final boolean flagWithSetback() {
-        if (player.isExempted()) return false;
+        if (player.isExempted() || player.disconnectRequested() || !isEnabled()) return false;
         fail();
         setbackViolations++;
         setbackIfAboveSetbackVL();
@@ -42,7 +44,7 @@ public class Check {
     }
 
     protected final boolean setbackIfAboveSetbackVL() {
-        if (setbackViolations <= setbackVl) return false;
+        if (!isEnabled() || setbackViolations <= setbackVl) return false;
         player.requestRewind(player.tick());
         return true;
     }
@@ -52,7 +54,7 @@ public class Check {
     }
 
     public void fail(String verbose) {
-        if (player.isExempted() || player.disconnectRequested() || !player.checkEnabled(getClass())) return;
+        if (player.isExempted() || player.disconnectRequested() || !isEnabled()) return;
         vl++;
         StringBuilder builder = new StringBuilder("§f").append(player.getName()).append("§7 failed§f ");
         if ("Bad Packet".equals(name)) builder.append("BadPackets").append(type);

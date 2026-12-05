@@ -306,24 +306,39 @@ public final class PlayerState implements ac.navro.proxy.prediction.environment.
 
     public boolean isAlive() { return !acknowledgedDead; }
     public boolean isExempted() { return exempted; }
-    private java.util.Set<String> disabledChecks=java.util.Set.of();
+    private java.util.function.Supplier<ac.navro.proxy.service.config.PunishmentConfig> checkConfiguration=()->null;
+    private ac.navro.proxy.service.config.PunishmentConfig currentCheckConfiguration;
+    private final Map<String,Boolean> configuredCheckStates=new HashMap<>();
     private java.util.function.BooleanSupplier nativeServerTickAvailable=()->false;
     public void setNativeServerTickAvailable(java.util.function.BooleanSupplier available) {
         nativeServerTickAvailable=java.util.Objects.requireNonNull(available);
     }
-    public void setDisabledChecks(java.util.Set<String> names) { disabledChecks=java.util.Set.copyOf(names); }
+    public void setCheckConfiguration(java.util.function.Supplier<ac.navro.proxy.service.config.PunishmentConfig> configuration) {
+        checkConfiguration=java.util.Objects.requireNonNull(configuration);
+    }
     public boolean checkEnabled(Class<?> type) {
+        var info=type.getDeclaredAnnotation(ac.navro.proxy.check.api.annotations.CheckInfo.class);
+        return checkEnabled(type,info==null?type.getSimpleName():info.name(),info==null?"":info.type());
+    }
+    public boolean checkEnabled(Class<?> type,String name,String variant) {
 
         if (deferClientStateChecks() && type != ac.navro.proxy.check.impl.badpackets.BadPacketA.class
                 && type != ac.navro.proxy.check.impl.badpackets.BadPacketB.class
                 && type != ac.navro.proxy.check.impl.prediction.DebugOffsetA.class) return false;
         var info=type.getDeclaredAnnotation(ac.navro.proxy.check.api.annotations.CheckInfo.class);
-        if(info==null)return true;
-        if(info.requiresServerTick()&&!nativeServerTickAvailable.getAsBoolean())return false;
-        String key=info.type().isEmpty()?info.name():info.name()+"-"+info.type();
-        if(type==ac.navro.proxy.check.impl.badpackets.BadPacketsC.class
-                &&disabledChecks.contains("BadPacketsC"))return false;
-        return !disabledChecks.contains(key);
+        if(info!=null&&info.requiresServerTick()&&!nativeServerTickAvailable.getAsBoolean())return false;
+        var configuration=checkConfiguration.get();
+        if(configuration==null)return true;
+        if(configuration!=currentCheckConfiguration) {
+            configuredCheckStates.clear();currentCheckConfiguration=configuration;
+        }
+        String key=variant.isBlank()?name:name+"-"+variant;
+        return configuredCheckStates.computeIfAbsent(key,ignored->configuration.isEnabled(name,variant));
+    }
+    public boolean movementPredictionEnabled() {
+        return checkEnabled(vehicleData == null
+                ? ac.navro.proxy.check.impl.prediction.Prediction.class
+                : ac.navro.proxy.check.impl.prediction.VehicleOffset.class);
     }
     public void setExempted(boolean value) { exempted = value; }
     public String getName() { return name; }

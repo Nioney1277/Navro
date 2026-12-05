@@ -21,6 +21,9 @@ public final class BedrockProtocolCapabilities {
     public static boolean hasCollisionFlags(int protocol) {
         return known(protocol) && protocol >= 729;
     }
+    public static boolean hasReportedInputMode(int protocol) {
+        return known(protocol) && protocol >= 388;
+    }
     public static boolean hasInteractRotation(int protocol) {
         return known(protocol) && protocol >= 748;
     }

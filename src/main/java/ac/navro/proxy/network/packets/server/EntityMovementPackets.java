@@ -37,8 +37,9 @@ public final class EntityMovementPackets {
             var position = new Vec3(flags.contains(MoveEntityDeltaPacket.Flag.HAS_X) ? move.getX() : last.x,
                     flags.contains(MoveEntityDeltaPacket.Flag.HAS_Y) ? move.getY() - actor.getYOffset() : last.y,
                     flags.contains(MoveEntityDeltaPacket.Flag.HAS_Z) ? move.getZ() : last.z);
-            Float yaw = flags.contains(MoveEntityDeltaPacket.Flag.HAS_YAW) ? move.getYaw()
-                    : actor.boat() ? actor.serverYaw() : null;
+            Float yaw = null;
+            if (flags.contains(MoveEntityDeltaPacket.Flag.HAS_YAW)) yaw = move.getYaw();
+            else if (actor.boat()) yaw = actor.serverYaw();
             return new Movement(position, yaw, ground, teleport, forceLocal, completion,
                     !teleport && !forceLocal, (int) Math.max(3L, Math.min(8L, move.getTicks())), 4096, move.getTicks());
         }

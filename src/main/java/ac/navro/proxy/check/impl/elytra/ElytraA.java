@@ -17,11 +17,10 @@ public final class ElytraA extends PacketCheck {
         if(cancelled||!(packet instanceof PlayerAuthInputPacket input))return cancelled;
         if(input==rejectedInput)return cancelled;
         rejectedInput=null;
-        if(player.isExempted()||!session.spawned()||player.inLoadingScreen
+        if(!isEnabled()||player.isExempted()||!session.spawned()||player.inLoadingScreen
                 ||player.gameType()==GameType.SPECTATOR
                 ||!input.getInputData().contains(PlayerAuthInputData.START_GLIDING)
-                ||session.hasElytraEquipped()
-                ||session.authInputPackets().context().disabledChecks.contains("Elytra-A"))return cancelled;
+                ||session.hasElytraEquipped())return cancelled;
         rejectedInput=input;
         input.getInputData().remove(PlayerAuthInputData.START_GLIDING);
         input.getInputData().add(PlayerAuthInputData.STOP_GLIDING);
@@ -31,7 +30,7 @@ public final class ElytraA extends PacketCheck {
         return cancelled;
     }
     public boolean onPredictionComplete(PlayerAuthInputPacket input){
-        if(input!=rejectedInput)return false;
+        if(!isEnabled()||input!=rejectedInput)return false;
         rejectedInput=null;
         player.requestRewind(player.tick());
         return true;

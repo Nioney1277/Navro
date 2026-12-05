@@ -23,6 +23,7 @@ public final class BackendStateSync {
     private boolean active;
     private boolean pocketMineAlerts;
     private boolean nukkitAlerts;
+    private boolean geyserAlerts;
     private volatile boolean commandBridgeReady;
     private long commandSequence=-1;
     private NetworkBlockStateRegistry.RuntimePalette pendingPalette;
@@ -33,7 +34,7 @@ public final class BackendStateSync {
         this.state=state;this.clock=clock;
     }
     public void reset() {
-        nonce=null;sequence=-1;tick=0;active=false;pocketMineAlerts=false;nukkitAlerts=false;receivedAt=0;
+        nonce=null;sequence=-1;tick=0;active=false;pocketMineAlerts=false;nukkitAlerts=false;geyserAlerts=false;receivedAt=0;
         commandBridgeReady=false;commandSequence=-1;
         pendingPalette = null;
         paletteParts = null;
@@ -50,7 +51,7 @@ public final class BackendStateSync {
     }
 
     public ScriptMessagePacket alert(String message) {
-        if (!(pocketMineAlerts || nukkitAlerts) || !available() || message.getBytes(StandardCharsets.UTF_8).length > MAX_ALERT_BYTES)
+        if (!(geyserAlerts || (pocketMineAlerts || nukkitAlerts) && available()) || message.getBytes(StandardCharsets.UTF_8).length > MAX_ALERT_BYTES)
             return null;
         var packet = new ScriptMessagePacket();
         packet.setChannel(CHANNEL);
@@ -123,12 +124,17 @@ public final class BackendStateSync {
         }
         if (nonce == null || message.length() > 256) return true;
         if(message.equals("commands_ready|"+nonce)) {
-            if(!(pocketMineAlerts||nukkitAlerts))return true;
+            if(!(pocketMineAlerts||nukkitAlerts||geyserAlerts))return true;
             commandBridgeReady=true;
             var mode=new ScriptMessagePacket();mode.setChannel(CHANNEL);
             mode.setMessage("commands|"+nonce+"|"+state.commandSource().value());
             state.sendBackendSync(mode);return true;
         }
+        if (message.equals("gy_ready|" + nonce)) {
+            if (!pocketMineAlerts && !nukkitAlerts && !active) geyserAlerts = true;
+            return true;
+        }
+        if (geyserAlerts) return true;
         if (message.equals("pm_ready|" + nonce)) {
             pocketMineAlerts = true;
             return true;
@@ -173,7 +179,7 @@ public final class BackendStateSync {
         } catch(IllegalArgumentException ignored) { }
     }
     public boolean isPocketMine() { return pocketMineAlerts; }
-    public boolean hasBackendCommands() { return pocketMineAlerts || nukkitAlerts; }
+    public boolean hasBackendCommands() { return pocketMineAlerts || nukkitAlerts || geyserAlerts; }
     public boolean hasRuntimePalette() { return pendingPalette != null; }
     public NetworkBlockStateRegistry.RuntimePalette takeRuntimePalette() {
         var palette = pendingPalette;

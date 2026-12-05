@@ -23,7 +23,6 @@ public class PredictionState {
     public final Teleports teleports;
     public final UsingItem itemUse;
     public float maxOffset,alertThreshold;
-    public Set<String> disabledChecks=Set.of();
     public long tick;
     public int tickSinceBlockResync,sinceLoadingScreen;
     public boolean insideUnloadedChunk,onGround,verticalCollision;

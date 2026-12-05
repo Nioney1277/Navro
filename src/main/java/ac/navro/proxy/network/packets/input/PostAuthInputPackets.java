@@ -28,8 +28,9 @@ public final class PostAuthInputPackets {
         resetTransientInput(session);
 
         var pendingTarget = player.vehicleData == null ? session.teleports().pendingTeleportPosition() : null;
-        packet.setPosition(pendingTarget != null ? pendingTarget.toVector3f()
-                : player.movementPacketPosition(session.playerYOffset()).toVector3f());
+        if (pendingTarget != null) packet.setPosition(pendingTarget.toVector3f());
+        else if (player.movementPredictionEnabled())
+            packet.setPosition(player.movementPacketPosition(session.playerYOffset()).toVector3f());
         LegacyAuthInputPackets.correctInputData(player, packet);
         if (session.teleports().isHardTeleporting()) return trace(session, packet, false, "hard_teleport");
         if (session.teleports().isTeleporting()) return !cancelled;
