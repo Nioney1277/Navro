@@ -69,29 +69,6 @@ Player commands:
 
 Backend integration sources are in [`backend/geyser`](backend/geyser), [`backend/nukkit`](backend/nukkit) and [`backend/pocketmine-mp`](backend/pocketmine-mp).
 
-### PocketMine-MP-NG private NetherNet
-
-For a proxy and backend on the same machine, install `NavroBackendBridge.phar` and set `private-nethernet.enabled: true` in the plugin's `config.yml`. Leave its signaling bind address on `127.0.0.1` and its signaling port at `19608`. If the bridge is the only NetherNet backend, disable the core's own `network.nethernet.enabled` listener.
-
-Generate a signing key once from the proxy distribution directory:
-
-```powershell
-.\bin\navro-nethernet.exe -init-backend-signing-key .\keys\navro-backend.pem
-```
-
-Copy `navro-backend.pub.pem` into the PM bridge's data directory. Keep the matching private key in the proxy's `keys` directory. Set the following in `plugins/Navro/network.yml`:
-
-```yaml
-frontend: nethernet
-listen: 0.0.0.0:19132
-backend-transport: nethernet
-backend-address: http://127.0.0.1:19608
-backend-auth: pmmp-ng
-backend-signing-key: keys/navro-backend.pem
-```
-
-Start PocketMine first and wait for the bridge to announce its private listener, then start Navro. Players connect to Navro on TCP `19132` for signaling and UDP `19210–19273` for ICE. The backend's TCP `19608` and its ICE range stay on loopback in this setup.
-
 ## Building
 
 Install **JDK 21** and **Go 1.26**, then run:
