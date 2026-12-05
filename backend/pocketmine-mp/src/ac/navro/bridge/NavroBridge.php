@@ -28,10 +28,7 @@ final class NavroBridge extends PluginBase{
     protected function onEnable() : void{
         $this->saveDefaultConfig();
         $config = $this->getConfig();
-        $trusted = $config->get("trusted-proxy-addresses", ["127.0.0.1", "::1"]);
-        $this->trustedProxies = is_array($trusted) ? array_values(array_filter($trusted, "is_string")) : [];
-        $this->consoleAlerts = $config->get("console-alerts", true) === true;
-        $this->staffChatAlerts = $config->get("staff-chat-alerts", true) === true;
+        $this->loadAlertSettings($config);
         $this->mutedPlayers = new Config($this->getDataFolder() . "muted-alerts.json", Config::JSON);
         $stateSync = new NativeStateSync($this);
         $this->stateSync = $stateSync;
@@ -78,7 +75,22 @@ final class NavroBridge extends PluginBase{
         if($command->getName() !== "navro"){
             return false;
         }
+        $action = strtolower($args[0] ?? "");
         if(!$sender instanceof Player){
+            if($action === "reload" && count($args) === 1){
+                if(!$sender->hasPermission("navrobridge.reload")){
+                    $sender->sendMessage("You do not have permission to reload Navro bridge settings.");
+                    return true;
+                }
+                try{
+                    $this->reloadConfig();
+                    $this->loadAlertSettings($this->getConfig());
+                    $sender->sendMessage("Reloaded Navro bridge alert and trusted proxy settings.");
+                }catch(\Exception $error){
+                    $sender->sendMessage("Could not reload Navro bridge settings: " . $error->getMessage());
+                }
+                return true;
+            }
             $sender->sendMessage("Run /navro in game through NavroProxy.");
             return true;
         }
@@ -86,7 +98,6 @@ final class NavroBridge extends PluginBase{
             $sender->sendMessage("This connection uses proxy commands or has no active Navro command bridge.");
             return true;
         }
-        $action = strtolower($args[0] ?? "");
         if(in_array($action, ["debug", "debug2", "reload", "proxyping"], true)){
             if(!$sender->hasPermission($action === "reload" ? "navrobridge.reload" : ($action === "proxyping" ? "navrobridge.proxyping" : "navrobridge.debug"))){
                 $sender->sendMessage("You do not have permission to use this command.");
@@ -126,6 +137,13 @@ final class NavroBridge extends PluginBase{
         $this->mutedPlayers->save();
         $sender->sendMessage($enabled ? "Navro chat alerts enabled." : "Navro chat alerts disabled.");
         return true;
+    }
+
+    private function loadAlertSettings(Config $config) : void{
+        $trusted = $config->get("trusted-proxy-addresses", ["127.0.0.1", "::1"]);
+        $this->trustedProxies = is_array($trusted) ? array_values(array_filter($trusted, "is_string")) : [];
+        $this->consoleAlerts = $config->get("console-alerts", true) === true;
+        $this->staffChatAlerts = $config->get("staff-chat-alerts", true) === true;
     }
 
     public function trusts(NetworkSession $session) : bool{
