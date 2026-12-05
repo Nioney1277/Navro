@@ -8,6 +8,7 @@ public class CuboidBlockIterator {
 	private final int totalSize;
 	private int blocksIterated;
 	private int x, y, z;
+	private boolean historicalOrder;
 
 	public CuboidBlockIterator(int startX, int startY, int startZ, int endX, int endY, int endZ) {
 		this.startX = startX;
@@ -23,6 +24,14 @@ public class CuboidBlockIterator {
 		if (this.blocksIterated == this.totalSize) {
 			return false;
 		} else {
+			if (this.historicalOrder) {
+				this.y = this.blocksIterated % this.sizeY;
+				int i = this.blocksIterated / this.sizeY;
+				this.z = i % this.sizeZ;
+				this.x = i / this.sizeZ;
+				this.blocksIterated++;
+				return true;
+			}
 			this.x = this.blocksIterated % this.sizeX;
 			int i = this.blocksIterated / this.sizeX;
 			this.y = i % this.sizeY;
@@ -69,5 +78,19 @@ public class CuboidBlockIterator {
 		int m = (int) Math.floor(box.minZ - 1.0E-7) - 1;
 		int n = (int) Math.floor(box.maxZ + 1.0E-7) + 1;
 		return new CuboidBlockIterator(i, k, m, j, l, n);
+	}
+
+	public static CuboidBlockIterator pe17(final Box box) {
+		return historical(box);
+	}
+
+
+	public static CuboidBlockIterator historical(final Box box) {
+		CuboidBlockIterator result = new CuboidBlockIterator(
+				(int) Math.floor(box.minX - 1.0F), (int) Math.floor(box.minY - 1.0F),
+				(int) Math.floor(box.minZ - 1.0F), (int) Math.floor(box.maxX + 1.0F),
+				(int) Math.floor(box.maxY + 1.0F), (int) Math.floor(box.maxZ + 1.0F));
+		result.historicalOrder = true;
+		return result;
 	}
 }

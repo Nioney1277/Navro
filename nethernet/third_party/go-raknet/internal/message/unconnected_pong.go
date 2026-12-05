@@ -6,7 +6,6 @@ import (
 )
 
 type UnconnectedPong struct {
-
 	PingTime   int64
 	ServerGUID int64
 	Data       []byte
@@ -20,12 +19,10 @@ func (pk *UnconnectedPong) UnmarshalBinary(data []byte) error {
 	pk.PingTime = int64(binary.BigEndian.Uint64(data))
 	pk.ServerGUID = int64(binary.BigEndian.Uint64(data[8:]))
 
-
 	if len(data) < 34 {
 		pk.Data = nil
 		return nil
 	}
-
 
 	n := int(binary.BigEndian.Uint16(data[32:34]))
 	if len(data) < 34+n {

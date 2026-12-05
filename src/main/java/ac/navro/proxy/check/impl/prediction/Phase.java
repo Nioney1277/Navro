@@ -1,13 +1,12 @@
 package ac.navro.proxy.check.impl.prediction;
 
-import ac.navro.proxy.state.WirePlayerState;
-import ac.navro.proxy.prediction.PredictionSample;
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
-
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.prediction.state.PredictionState;
 
 public final class Phase extends PredictionSubCheck {
-    public Phase(final WirePlayerState player, PredictionSample sample) {
+    public Phase(final PlayerState player, PredictionState sample) {
         super(player, sample, "Phase");
     }
 

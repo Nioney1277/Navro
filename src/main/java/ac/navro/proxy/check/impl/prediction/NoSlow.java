@@ -1,12 +1,11 @@
 package ac.navro.proxy.check.impl.prediction;
 
-import ac.navro.proxy.state.WirePlayerState;
-import ac.navro.proxy.prediction.PredictionSample;
 import ac.navro.anticheat.util.math.Vec3;
-
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.prediction.state.PredictionState;
 
 public final class NoSlow extends PredictionSubCheck {
-    public NoSlow(final WirePlayerState player, PredictionSample sample) {
+    public NoSlow(final PlayerState player, PredictionState sample) {
         super(player, sample, "NoSlow");
     }
 

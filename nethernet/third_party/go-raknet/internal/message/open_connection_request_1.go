@@ -10,7 +10,6 @@ type OpenConnectionRequest1 struct {
 	MTU            uint16
 }
 
-
 var (
 	cachedOCR1Mu sync.Mutex
 	cachedOCR1   = map[uint32][]byte{}
@@ -21,7 +20,6 @@ func (pk *OpenConnectionRequest1) MarshalBinary() (data []byte, err error) {
 	defer cachedOCR1Mu.Unlock()
 	key := uint32(pk.ClientProtocol)<<16 | uint32(pk.MTU)
 	if b, ok := cachedOCR1[key]; ok {
-
 
 		return b, nil
 	}

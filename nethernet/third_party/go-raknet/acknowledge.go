@@ -9,8 +9,6 @@ import (
 )
 
 const (
-
-
 	packetRange = iota
 
 	packetSingle
@@ -18,13 +16,9 @@ const (
 
 var errMaxAcknowledgement = errors.New("maximum amount of packets in acknowledgement exceeded")
 
-
-
 type acknowledgement struct {
 	packets []uint24
 }
-
-
 
 func (ack *acknowledgement) write(buf *bytes.Buffer, mtu uint16) int {
 	lenOffset := buf.Len()
@@ -39,12 +33,10 @@ func (ack *acknowledgement) write(buf *bytes.Buffer, mtu uint16) int {
 	var records uint16
 	n := 0
 
-
 	slices.Sort(packets)
 
 	for index, pk := range packets {
 		if buf.Len() >= int(mtu-7) {
-
 
 			break
 		}
@@ -56,15 +48,12 @@ func (ack *acknowledgement) write(buf *bytes.Buffer, mtu uint16) int {
 		}
 		if pk == lastPacketInRange+1 {
 
-
-
 			lastPacketInRange = pk
 			continue
 		}
 		ack.writeRecord(buf, firstPacketInRange, lastPacketInRange, &records)
 		firstPacketInRange, lastPacketInRange = pk, pk
 	}
-
 
 	ack.writeRecord(buf, firstPacketInRange, lastPacketInRange, &records)
 
@@ -75,13 +64,9 @@ func (ack *acknowledgement) write(buf *bytes.Buffer, mtu uint16) int {
 func (ack *acknowledgement) writeRecord(buf *bytes.Buffer, first, last uint24, count *uint16) {
 	if first == last {
 
-
-
 		buf.WriteByte(packetSingle)
 		writeUint24(buf, first)
 	} else {
-
-
 
 		buf.WriteByte(packetRange)
 		writeUint24(buf, first)
@@ -89,8 +74,6 @@ func (ack *acknowledgement) writeRecord(buf *bytes.Buffer, first, last uint24, c
 	}
 	*count++
 }
-
-
 
 func (ack *acknowledgement) read(b []byte) error {
 	const maxAcknowledgementPackets = 8192

@@ -8,48 +8,30 @@ import (
 )
 
 const (
-
-
 	bitFlagDatagram = 0x80
 
 	bitFlagACK = 0x40
 
 	bitFlagNACK = 0x20
 
-
 	bitFlagNeedsBAndAS = 0x04
 )
 
 const (
-
-
-
-
-
 	reliabilityUnreliable reliability = iota
-
-
 
 	reliabilityUnreliableSequenced
 
-
 	reliabilityReliable
-
 
 	reliabilityReliableOrdered
 
-
-
 	reliabilityReliableSequenced
-
-
 
 	splitFlag = 0x10
 )
 
 type reliability byte
-
-
 
 func (r reliability) reliable() bool {
 	return r == reliabilityReliable ||
@@ -57,21 +39,14 @@ func (r reliability) reliable() bool {
 		r == reliabilityReliableSequenced
 }
 
-
-
-
 func (r reliability) sequenced() bool {
 	return r == reliabilityUnreliableSequenced ||
 		r == reliabilityReliableSequenced
 }
 
-
-
 func (r reliability) sequencedOrOrdered() bool {
 	return r.sequenced() || r == reliabilityReliableOrdered
 }
-
-
 
 type packet struct {
 	reliability reliability
@@ -87,7 +62,6 @@ type packet struct {
 	splitIndex uint32
 	splitID    uint16
 }
-
 
 func (pk *packet) write(buf *bytes.Buffer) {
 	header := pk.reliability << 5
@@ -115,7 +89,6 @@ func (pk *packet) write(buf *bytes.Buffer) {
 	}
 	buf.Write(pk.content)
 }
-
 
 func (pk *packet) read(b []byte) (int, error) {
 	if len(b) < 3 {
@@ -174,21 +147,10 @@ func (pk *packet) read(b []byte) (int, error) {
 }
 
 const (
-
-
-
-
-
-
-
 	packetAdditionalSize = 1 + 3 + 1 + 2 + 3 + 3 + 1
-
-
 
 	splitAdditionalSize = 4 + 2 + 4
 )
-
-
 
 func split(b []byte, mtu uint16) [][]byte {
 	n := len(b)
@@ -196,11 +158,8 @@ func split(b []byte, mtu uint16) [][]byte {
 
 	if n > maxSize {
 
-
-
 		maxSize -= splitAdditionalSize
 	}
-
 
 	fragmentCount := n/maxSize + min(n%maxSize, 1)
 	fragments := make([][]byte, fragmentCount)

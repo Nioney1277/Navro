@@ -1,23 +1,22 @@
 package ac.navro.proxy.nethernet;
 
+import ac.navro.proxy.common.data.block.NetworkBlockStateRegistry.RuntimePalette;
+import ac.navro.proxy.common.data.block.NetworkBlockStateRegistry;
 import com.google.gson.Gson;
-import ac.navro.proxy.data.block.NetworkBlockStateRegistry;
-import ac.navro.proxy.data.block.NetworkBlockStateRegistry.RuntimePalette;
-import java.nio.file.Path;
-import java.util.HashMap;
 import java.io.*;
 import java.net.*;
+import java.nio.file.Path;
 import java.security.KeyFactory;
-import java.security.spec.X509EncodedKeySpec;
-import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.KeyPair;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
-
 
 public final class NetherNetInspectServer {
     private static final int DETECT_BRIDGE_MAGIC = 0x4e564234;
@@ -32,7 +31,7 @@ public final class NetherNetInspectServer {
         if(System.getProperty("navro.worldCollisionLog")==null)
             System.setProperty("navro.worldCollisionLog","logs/world-collision-nethernet.jsonl");
         int port=args.length==0?19138:Integer.parseInt(args[0]);
-        var backendType = ac.navro.proxy.protocol.BackendType.NAVRO;
+        var backendType = ac.navro.proxy.network.protocol.BackendType.NAVRO;
         boolean smoothSetback = false;
         boolean operatorCommandTable = false;
         boolean backendStateSync = false;
@@ -42,14 +41,14 @@ public final class NetherNetInspectServer {
             switch(args[i]) {
                 case "--backend-type" -> {
                     if(++i >= args.length) throw new IllegalArgumentException("Missing backend type");
-                    backendType = ac.navro.proxy.protocol.BackendType.parse(args[i]);
+                    backendType = ac.navro.proxy.network.protocol.BackendType.parse(args[i]);
                 }
                 case "--smooth-setback" -> smoothSetback = true;
                 case "--operator-command-table" -> operatorCommandTable = true;
                 case "--backend-state-sync" -> backendStateSync = true;
                 case "--backend-signing-key" -> {
                     if (++i >= args.length) throw new IllegalArgumentException("Missing backend signing key path");
-                    backendSigningKey = ac.navro.proxy.protocol.PrivateBackendLogin.loadProxySigningKey(Path.of(args[i]));
+                    backendSigningKey = ac.navro.proxy.network.protocol.PrivateBackendLogin.loadProxySigningKey(Path.of(args[i]));
                 }
                 case "--block-palette" -> {
                     if (++i >= args.length) throw new IllegalArgumentException("Missing block palette path");
@@ -58,13 +57,21 @@ public final class NetherNetInspectServer {
                         throw new IllegalArgumentException("Duplicate block palette for protocol " + palette.protocol());
                     System.out.println("NETHERNET_PALETTE_LOADED protocol=" + palette.protocol() + " states=" + palette.size());
                 }
+                case "--block-palette-for" -> {
+                    if (i + 2 >= args.length) throw new IllegalArgumentException("Expected block palette protocol and path");
+                    int protocol = Integer.parseInt(args[++i]);
+                    var palette = NetworkBlockStateRegistry.readRuntimePalette(protocol, Path.of(args[++i]));
+                    if (palettes.putIfAbsent(palette.protocol(), palette) != null)
+                        throw new IllegalArgumentException("Duplicate block palette for protocol " + palette.protocol());
+                    System.out.println("NETHERNET_PALETTE_LOADED protocol=" + palette.protocol() + " states=" + palette.size());
+                }
                 default -> throw new IllegalArgumentException("Unknown adapter option: " + args[i]);
             }
         }
-        ac.navro.proxy.SupportedCodecs.forProtocol(2225);
-        ac.navro.proxy.data.inventory.NativePredictionItems.initialize();
+        ac.navro.proxy.network.protocol.SupportedCodecs.forProtocol(2225);
+        ac.navro.proxy.common.data.inventory.NativePredictionItems.initialize();
         NetherNetAlerts.configure(smoothSetback);
-        ac.navro.proxy.command.ConsoleCommands.start(NetherNetAlerts.commands(),NetherNetAlerts.ALERTS);
+        ac.navro.proxy.service.command.ConsoleCommands.start(NetherNetAlerts.commands(),NetherNetAlerts.ALERTS);
         final var selectedBackend = backendType;
         final boolean selectedSmoothSetback = smoothSetback;
         final boolean restrictCommandTable = operatorCommandTable;
@@ -81,7 +88,7 @@ public final class NetherNetInspectServer {
                 catch(RejectedExecutionException e){socket.close();}}
         }finally{pool.shutdownNow();}
     }
-    private static void handle(Socket socket, ac.navro.proxy.protocol.BackendType backendType, boolean smoothSetback,
+    private static void handle(Socket socket, ac.navro.proxy.network.protocol.BackendType backendType, boolean smoothSetback,
                                Map<Integer, RuntimePalette> palettes, boolean restrictCommandTable,
                                boolean allowBackendStateSync, java.security.PrivateKey backendSigningKey){
         var gson=new Gson();
@@ -131,7 +138,7 @@ public final class NetherNetInspectServer {
                 existing.setRuntimePalettes(palettes);
                 existing.setOperatorCommandTable(restrictCommandTable);
                 return existing;
-            },key,selectedBackendKey,rakNetBackend,rakNetFrontend,selectedPeer,backendSigningKey)){
+            },key,selectedBackendKey,rakNetBackend,rakNetFrontend,selectedPeer,backendSigningKey,backendType)){
                 if(detectBridge){out.writeInt(magic);out.flush();}
                 Set<String> observed=new HashSet<>();
                 boolean verbose=!grouped||Boolean.getBoolean("navro.nethernet.trace-batches");

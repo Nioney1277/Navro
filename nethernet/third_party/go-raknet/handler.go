@@ -44,8 +44,6 @@ func (h listenerConnectionHandler) close(conn *Conn) {
 	h.l.connections.Delete(resolve(conn.raddr))
 }
 
-
-
 func (h listenerConnectionHandler) cookie(addr net.Addr, salt uint64) uint32 {
 	if h.l.conf.DisableCookies {
 		return 0
@@ -55,8 +53,6 @@ func (h listenerConnectionHandler) cookie(addr net.Addr, salt uint64) uint32 {
 	binary.LittleEndian.PutUint64(b, salt)
 	binary.LittleEndian.PutUint16(b[8:], uint16(udp.Port))
 	b = append(b, udp.IP...)
-
-
 
 	return crc32.ChecksumIEEE(b)
 }
@@ -72,15 +68,11 @@ func (h listenerConnectionHandler) handleUnconnected(b []byte, addr net.Addr) er
 	}
 	if b[0]&bitFlagDatagram != 0 {
 
-
-
 		h.log().Debug("unexpected datagram", "raddr", addr.String())
 		return nil
 	}
 	return fmt.Errorf("unknown unconnected packet (id=%x, len=%v)", b[0], len(b))
 }
-
-
 
 func (h listenerConnectionHandler) handleUnconnectedPing(b []byte, addr net.Addr) error {
 	pk := &message.UnconnectedPing{}
@@ -98,8 +90,6 @@ func (h listenerConnectionHandler) handleUnconnectedPing(b []byte, addr net.Addr
 	_, err := h.l.conn.WriteTo(data, addr)
 	return err
 }
-
-
 
 func (h listenerConnectionHandler) handleOpenConnectionRequest1(b []byte, addr net.Addr) error {
 	pk := &message.OpenConnectionRequest1{}
@@ -126,8 +116,6 @@ func (h listenerConnectionHandler) handleOpenConnectionRequest1(b []byte, addr n
 	return err
 }
 
-
-
 func (h listenerConnectionHandler) handleOpenConnectionRequest2(b []byte, addr net.Addr) error {
 	pk := &message.OpenConnectionRequest2{ServerHasSecurity: !h.l.conf.DisableCookies}
 	if err := pk.UnmarshalBinary(b); err != nil {
@@ -137,7 +125,6 @@ func (h listenerConnectionHandler) handleOpenConnectionRequest2(b []byte, addr n
 		pk.Cookie != h.cookie(addr, h.previousSalt.Load()) {
 		return fmt.Errorf("handle OPEN_CONNECTION_REQUEST_2: invalid cookie '%x', expected '%x'", pk.Cookie, expected)
 	}
-
 
 	if pk.ClientGUID >= 0 {
 		return fmt.Errorf("handle OPEN_CONNECTION_REQUEST_2: invalid ClientGUID '%d', expected negative", pk.ClientGUID)
@@ -159,12 +146,10 @@ func (h listenerConnectionHandler) handleOpenConnectionRequest2(b []byte, addr n
 		select {
 		case <-conn.connected:
 
-
 			h.l.incoming <- conn
 		case <-h.l.closed:
 			_ = conn.Close()
 		case <-t.C:
-
 
 			_ = conn.Close()
 		}
@@ -195,8 +180,6 @@ func (h listenerConnectionHandler) handle(conn *Conn, b []byte) (handled bool, e
 	}
 }
 
-
-
 func (h listenerConnectionHandler) handleConnectionRequest(conn *Conn, b []byte) error {
 	pk := &message.ConnectionRequest{}
 	if err := pk.UnmarshalBinary(b); err != nil {
@@ -205,8 +188,6 @@ func (h listenerConnectionHandler) handleConnectionRequest(conn *Conn, b []byte)
 	conn.systemStart = time.Now().Add(-time.Millisecond * time.Duration(pk.RequestTime))
 	return conn.send(&message.ConnectionRequestAccepted{ClientAddress: resolve(conn.raddr), PingTime: pk.RequestTime, PongTime: timestamp()})
 }
-
-
 
 func (h listenerConnectionHandler) handleNewIncomingConnection(conn *Conn) error {
 	select {
@@ -261,8 +242,6 @@ func (h dialerConnectionHandler) handle(conn *Conn, b []byte) (handled bool, err
 	}
 }
 
-
-
 func (h dialerConnectionHandler) handleConnectionRequestAccepted(conn *Conn, b []byte) error {
 	pk := &message.ConnectionRequestAccepted{}
 	if err := pk.UnmarshalBinary(b); err != nil {
@@ -279,19 +258,14 @@ func (h dialerConnectionHandler) handleConnectionRequestAccepted(conn *Conn, b [
 	}
 }
 
-
-
 func handleConnectedPing(conn *Conn, b []byte) error {
 	pk := message.ConnectedPing{}
 	if err := pk.UnmarshalBinary(b); err != nil {
 		return fmt.Errorf("read CONNECTED_PING: %w", err)
 	}
 
-
 	return conn.sendUnreliable(&message.ConnectedPong{PingTime: pk.PingTime, PongTime: timestamp()})
 }
-
-
 
 func handleConnectedPong(b []byte) error {
 	pk := &message.ConnectedPong{}
@@ -301,7 +275,6 @@ func handleConnectedPong(b []byte) error {
 	if pk.PingTime > timestamp() {
 		return fmt.Errorf("handle CONNECTED_PONG: timestamp is in the future")
 	}
-
 
 	return nil
 }

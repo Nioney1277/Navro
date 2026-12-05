@@ -1,18 +1,16 @@
 package ac.navro.proxy.check.impl.prediction;
 
-
-import ac.navro.proxy.check.api.Check;
-import ac.navro.proxy.state.WirePlayerState;
-import ac.navro.proxy.prediction.PredictionSample;
-import ac.navro.proxy.prediction.engine.data.VectorType;
 import ac.navro.anticheat.util.math.Vec3;
-
+import ac.navro.proxy.check.api.Check;
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.prediction.engine.VelocityType;
+import ac.navro.proxy.prediction.state.PredictionState;
 
 abstract class PredictionSubCheck extends Check {
-    protected final PredictionSample sample;
+    protected final PredictionState sample;
     private final String checkName;
 
-    PredictionSubCheck(final WirePlayerState player, PredictionSample sample, final String checkName) {
+    PredictionSubCheck(final PlayerState player, PredictionState sample, final String checkName) {
         super(player, checkName, "", false);
         this.checkName = checkName;
         this.sample=sample;
@@ -20,7 +18,7 @@ abstract class PredictionSubCheck extends Check {
 
     final boolean canCheck(final float offset) {
         return canCheckState(offset)
-                && sample.bestPossibility.getType() != VectorType.VELOCITY;
+                && sample.bestPossibility.getType() != VelocityType.VELOCITY;
     }
 
     final boolean canCheckState(final float offset) {

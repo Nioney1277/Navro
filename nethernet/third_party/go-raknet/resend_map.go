@@ -5,20 +5,15 @@ import (
 	"time"
 )
 
-
-
 type resendMap struct {
 	unacknowledged map[uint24]resendRecord
 	delays         map[time.Time]time.Duration
 }
 
-
-
 type resendRecord struct {
 	pk        *packet
 	timestamp time.Time
 }
-
 
 func newRecoveryQueue() *resendMap {
 	return &resendMap{
@@ -27,24 +22,17 @@ func newRecoveryQueue() *resendMap {
 	}
 }
 
-
 func (m *resendMap) add(index uint24, pk *packet) {
 	m.unacknowledged[index] = resendRecord{pk: pk, timestamp: time.Now()}
 }
-
-
 
 func (m *resendMap) acknowledge(index uint24) (*packet, bool) {
 	return m.remove(index, 1)
 }
 
-
-
 func (m *resendMap) retransmit(index uint24) (*packet, bool) {
 	return m.remove(index, 2)
 }
-
-
 
 func (m *resendMap) remove(index uint24, mul int) (*packet, bool) {
 	record, ok := m.unacknowledged[index]
@@ -58,9 +46,6 @@ func (m *resendMap) remove(index uint24, mul int) (*packet, bool) {
 	return record.pk, true
 }
 
-
-
-
 func (m *resendMap) rtt(now time.Time) time.Duration {
 	const rttCalculationWindow = time.Second * 5
 	maps.DeleteFunc(m.delays, func(t time.Time, duration time.Duration) bool {
@@ -68,7 +53,6 @@ func (m *resendMap) rtt(now time.Time) time.Duration {
 		return now.Sub(t) > rttCalculationWindow
 	})
 	if len(m.delays) == 0 {
-
 
 		return time.Millisecond * 50
 	}

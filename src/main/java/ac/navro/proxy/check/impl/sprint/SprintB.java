@@ -2,8 +2,8 @@ package ac.navro.proxy.check.impl.sprint;
 
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.impl.OffsetHandlerCheck;
-import ac.navro.proxy.prediction.live.PredictionContext;
-import ac.navro.proxy.state.WirePlayerState;
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.prediction.state.PredictionContext;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 
@@ -11,7 +11,7 @@ import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 public final class SprintB extends OffsetHandlerCheck {
     private final PredictionContext prediction;
 
-    public SprintB(WirePlayerState player, PredictionContext prediction) {
+    public SprintB(PlayerState player, PredictionContext prediction) {
         super(player, prediction);
         this.prediction = prediction;
     }

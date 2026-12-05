@@ -3,7 +3,6 @@ package ac.navro.anticheat.data;
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
 
-
 public record MovementAabbSnapshot(EntityDimensions dimensions, Vec3 position, Box box, long resizeRevision) {
     public MovementAabbSnapshot {
         position = position.clone();

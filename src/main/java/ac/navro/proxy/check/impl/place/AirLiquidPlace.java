@@ -2,16 +2,15 @@ package ac.navro.proxy.check.impl.place;
 
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.impl.PacketCheck;
-import ac.navro.proxy.state.WirePlayerState;
-import ac.navro.proxy.data.vanilla.GameType;
-import ac.navro.proxy.util.block.BlockPlacementPhysics;
-import ac.navro.proxy.util.block.BlockUtil;
+import ac.navro.proxy.common.data.vanilla.GameType;
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.common.util.block.BlockPlacementPhysics;
+import ac.navro.proxy.common.util.block.BlockUtil;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
 import org.cloudburstmc.protocol.bedrock.packet.*;
-
 
 @CheckInfo(name="AirLiquidPlace",requiresServerTick=true)
 public final class AirLiquidPlace extends PacketCheck {
@@ -27,7 +26,7 @@ public final class AirLiquidPlace extends PacketCheck {
         InventoryTransactionPacket embedded(PlayerAuthInputPacket input);
     }
     private final Context context;
-    public AirLiquidPlace(WirePlayerState player,Context context){super(player);this.context=context;}
+    public AirLiquidPlace(PlayerState player,Context context){super(player);this.context=context;}
     public void onInput(PlayerAuthInputPacket input,boolean cancelled) {
         if(cancelled)return;var data=context.embedded(input);
         if(data==null||data.getTransactionType()!=InventoryTransactionType.ITEM_USE||data.getActionType()!=0||!validPlacement(data))return;

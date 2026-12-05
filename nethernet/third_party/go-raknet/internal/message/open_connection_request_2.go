@@ -11,9 +11,6 @@ type OpenConnectionRequest2 struct {
 	MTU           uint16
 	ClientGUID    int64
 
-
-
-
 	ServerHasSecurity bool
 	Cookie            uint32
 }

@@ -4,10 +4,17 @@ import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
 import java.util.List;
 
-
 public final class SneakEdgePhysics {
     private static final float EPSILON = 1.1920929E-7F;
     private SneakEdgePhysics() { }
+
+
+    public static boolean active(int protocol, Boolean moveInputSneaking, boolean actorSneaking,
+                                 boolean onGround, boolean flag6) {
+        boolean actorOwned = protocol == 313 || protocol == 388 || protocol == 389 || protocol == 390
+                || protocol == 419 || protocol == 422 || protocol == 440 || protocol == 475;
+        return active(actorOwned ? null : moveInputSneaking, actorSneaking, onGround, flag6);
+    }
 
 
     public static boolean active(final Boolean moveInputSneaking, final boolean actorSneaking,

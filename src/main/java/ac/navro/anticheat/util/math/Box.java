@@ -2,7 +2,6 @@ package ac.navro.anticheat.util.math;
 
 import java.util.Optional;
 
-
 public class Box implements Cloneable {
     public static final Box EMPTY = new Box(0, 0, 0, 0, 0, 0);
     public static final float EPSILON = 1.0E-7F;

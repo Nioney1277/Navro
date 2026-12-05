@@ -2,12 +2,12 @@ package ac.navro.proxy.check.impl.multiactions;
 
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.impl.InventoryCheck;
-import ac.navro.proxy.state.WirePlayerState;
+import ac.navro.proxy.player.PlayerState;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 
 @CheckInfo(name = "MultiActions", type = "B")
 public final class MultiActionsB extends InventoryCheck {
-    public MultiActionsB(WirePlayerState player) {
+    public MultiActionsB(PlayerState player) {
         super(player);
     }
 

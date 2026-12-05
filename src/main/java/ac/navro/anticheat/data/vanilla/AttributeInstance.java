@@ -3,7 +3,6 @@ package ac.navro.anticheat.data.vanilla;
 import java.util.HashMap;
 import java.util.Map;
 
-
 public class AttributeInstance implements Cloneable {
     private float baseValue;
     private float value;

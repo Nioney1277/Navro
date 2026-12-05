@@ -1,18 +1,18 @@
 package ac.navro.proxy.check.impl.prediction;
 
-import ac.navro.proxy.state.WirePlayerState;
-import ac.navro.proxy.prediction.PredictionSample;
 import ac.navro.anticheat.util.math.Box;
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.prediction.state.PredictionState;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 
-
 public final class GroundSpoof extends PredictionSubCheck {
-    public GroundSpoof(final WirePlayerState player, PredictionSample sample) {
+    public GroundSpoof(final PlayerState player, PredictionState sample) {
         super(player, sample, "GroundSpoof");
     }
 
     boolean check(final float offset) {
-        if (!canCheck(offset)) {
+        if (!player.hasClientCollisionFlags()
+                || !canCheck(offset)) {
             return false;
         }
 

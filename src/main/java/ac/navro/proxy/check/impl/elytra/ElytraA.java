@@ -1,13 +1,12 @@
 package ac.navro.proxy.check.impl.elytra;
 
-import ac.navro.proxy.SessionState;
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.impl.PacketCheck;
-import ac.navro.proxy.data.vanilla.GameType;
+import ac.navro.proxy.common.data.vanilla.GameType;
+import ac.navro.proxy.network.session.SessionState;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.*;
-
 
 @CheckInfo(name="Elytra",type="A")
 public final class ElytraA extends PacketCheck {

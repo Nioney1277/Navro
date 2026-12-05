@@ -5,18 +5,13 @@ import (
 	"io"
 )
 
-
-
 type uint24 uint32
-
 
 func (u *uint24) Inc() (old uint24) {
 	ret := *u
 	*u += 1
 	return ret
 }
-
-
 
 func readUint24(buf *bytes.Buffer) (uint24, error) {
 	b := make([]byte, 3)
@@ -26,12 +21,9 @@ func readUint24(buf *bytes.Buffer) (uint24, error) {
 	return loadUint24(b), nil
 }
 
-
 func loadUint24(b []byte) uint24 {
 	return uint24(b[0]) | (uint24(b[1]) << 8) | (uint24(b[2]) << 16)
 }
-
-
 
 func writeUint24(b *bytes.Buffer, v uint24) {
 	b.Write([]byte{

@@ -1,15 +1,14 @@
 package ac.navro.proxy.prediction.vehicle;
 
 import ac.navro.anticheat.util.math.Vec3;
-import ac.navro.proxy.SessionState;
 import ac.navro.proxy.player.data.VehicleData;
-import ac.navro.proxy.teleport.data.TeleportData;
+import ac.navro.proxy.network.session.SessionState;
+import ac.navro.proxy.prediction.teleport.data.TeleportData;
+import java.util.List;
+import java.util.function.LongSupplier;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityLinkData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
 import org.cloudburstmc.protocol.bedrock.packet.*;
-import java.util.List;
-import java.util.function.LongSupplier;
-
 
 public final class VehicleHardSetback {
     private final SessionState session;
@@ -20,13 +19,13 @@ public final class VehicleHardSetback {
     private long cooldownVehicle=Long.MIN_VALUE;
     private static final class Pending {
         final VehicleData mount;
-        final ac.navro.proxy.compensated.cache.entity.EntityCache actor;
+        final ac.navro.proxy.prediction.compensated.cache.entity.EntityCache actor;
         final Vec3 target;
         final boolean ground;
         final long started;
         boolean removed;
         TeleportData placement;
-        Pending(VehicleData mount,ac.navro.proxy.compensated.cache.entity.EntityCache actor,Vec3 target,boolean ground,long started) {
+        Pending(VehicleData mount,ac.navro.proxy.prediction.compensated.cache.entity.EntityCache actor,Vec3 target,boolean ground,long started) {
             this.mount=mount;this.actor=actor;this.target=target.clone();this.ground=ground;this.started=started;
         }
     }
@@ -52,6 +51,7 @@ public final class VehicleHardSetback {
         return true;
     }
     public boolean request(Vec3 target,float yaw,boolean ground) {
+        if(session.player().deferClientStateChecks())return false;
         var mount=session.player().vehicleData;
         var actor=mount==null?null:session.entity(mount.vehicleRuntimeId);
         if(pending!=null||supersededMount!=null||mount==null||actor==null)return false;
@@ -113,7 +113,7 @@ public final class VehicleHardSetback {
     private void fail(String message) {clear();session.player().requestDisconnect(message);}
     private void trace(String name,Pending operation) {
         var log=session.player().worldDiagnostics();
-        if(log!=null)log.event(name,ac.navro.proxy.diagnostics.WorldCollisionDiagnostics.fields(
+        if(log!=null)log.event(name,ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
                 "vehicle",operation.mount.vehicleRuntimeId,"target",operation.target.toString()));
     }
 }

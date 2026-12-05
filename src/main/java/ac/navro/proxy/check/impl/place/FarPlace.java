@@ -1,20 +1,18 @@
 package ac.navro.proxy.check.impl.place;
 
-import ac.navro.proxy.packets.player.PlacementPipeline;
-
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.impl.PacketCheck;
-import ac.navro.proxy.state.WirePlayerState;
-import ac.navro.proxy.util.block.BlockReachUtil;
+import ac.navro.proxy.network.packets.player.PlacementPipeline;
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.common.util.block.BlockReachUtil;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
 import org.cloudburstmc.protocol.bedrock.packet.*;
 
-
 @CheckInfo(name="FarPlace")
 public final class FarPlace extends PacketCheck {
     private final PlacementPipeline context;
-    public FarPlace(WirePlayerState player,PlacementPipeline context){super(player);this.context=context;}
+    public FarPlace(PlayerState player,PlacementPipeline context){super(player);this.context=context;}
     @Override protected void appendViolationDetails(StringBuilder builder,int vl,String verbose){super.appendViolationDetails(builder,vl,BlockReachUtil.distanceDetail(verbose));}
     public boolean onTransaction(InventoryTransactionPacket packet,boolean cancelled) {
         if(cancelled||player.vehicleData!=null)return cancelled;

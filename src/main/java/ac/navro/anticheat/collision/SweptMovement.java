@@ -3,15 +3,12 @@ package ac.navro.anticheat.collision;
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Direction;
 import ac.navro.anticheat.util.math.Vec3;
-
 import java.util.List;
-
-
-
-
 
 public final class SweptMovement {
     private static final float CONTACT_EPSILON = Box.COLLISION_EPSILON;
+
+    public enum OverlapResponse { REPLACE_AXIS, PRESERVE_OUTWARD }
 
     private SweptMovement() {
     }
@@ -57,13 +54,23 @@ public final class SweptMovement {
     public static MoveResult computeMoveWithDepenetration(
             Vec3[] movementSegments, Box movingAABB,
             List<Box> collisionShapes, Vec3 maxDepenetration, boolean resolveOverlaps) {
+        return computeMoveWithDepenetration(movementSegments, movingAABB, collisionShapes,
+                maxDepenetration, resolveOverlaps, OverlapResponse.PRESERVE_OUTWARD);
+    }
+
+
+    public static MoveResult computeMoveWithDepenetration(
+            Vec3[] movementSegments, Box movingAABB,
+            List<Box> collisionShapes, Vec3 maxDepenetration, boolean resolveOverlaps,
+            OverlapResponse overlapResponse) {
+        java.util.Objects.requireNonNull(overlapResponse, "Overlap response is required");
         Vec3 totalMovement = Vec3.ZERO.clone();
         float overlapDepth = 0.0F;
         for (Vec3 input : movementSegments) {
             if (input == null) continue;
             Vec3 segment = input.clone();
             for (int index = collisionShapes.size() - 1; index >= 0; index--) {
-                ClipCollideResult clip = clipCollide(collisionShapes.get(index), movingAABB, segment);
+                ClipCollideResult clip = clipCollide(collisionShapes.get(index), movingAABB, segment, overlapResponse);
                 overlapDepth += clip.overlapDepth;
                 segment = resolveOverlaps || component(maxDepenetration, clip.axis) >= clip.overlapDepth
                         ? clip.depenetratedMovement : clip.movement;
@@ -76,7 +83,8 @@ public final class SweptMovement {
         return new MoveResult(totalMovement, overlapDepth, movingAABB);
     }
 
-    private static ClipCollideResult clipCollide(Box stationary, Box moving, Vec3 velocity) {
+    static ClipCollideResult clipCollide(Box stationary, Box moving, Vec3 velocity,
+                                                OverlapResponse overlapResponse) {
         Vec3 clipped = velocity.clone();
         Vec3 depenetrated = velocity.clone();
         if (!valid(stationary)) return new ClipCollideResult(0.0F, clipped, depenetrated, Direction.Axis.X);
@@ -109,8 +117,8 @@ public final class SweptMovement {
         if (z.distance < selected.distance) { axis = Direction.Axis.Z; selected = z; }
         float resolution = selected.distance * selected.direction;
         float requested = component(depenetrated, axis);
-        setComponent(depenetrated, axis, resolution > 0.0F
-                ? Math.max(requested, resolution) : Math.min(requested, resolution));
+        setComponent(depenetrated, axis, overlapResponse == OverlapResponse.REPLACE_AXIS ? resolution
+                : resolution > 0.0F ? Math.max(requested, resolution) : Math.min(requested, resolution));
         return new ClipCollideResult(selected.distance, clipped, depenetrated, axis);
     }
 

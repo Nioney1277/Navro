@@ -2,18 +2,17 @@ package ac.navro.proxy.check.api;
 
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.annotations.Experimental;
-import ac.navro.proxy.state.WirePlayerState;
-
+import ac.navro.proxy.player.PlayerState;
 
 public class Check {
-    protected final WirePlayerState player;
+    protected final PlayerState player;
     private final String name, type;
     private final boolean experimental;
     private int vl;
     private final double setbackVl, decay;
     private double setbackViolations;
 
-    public Check(WirePlayerState player) {
+    public Check(PlayerState player) {
         this.player = player;
         CheckInfo info = getClass().getDeclaredAnnotation(CheckInfo.class);
         name = info != null ? info.name() : getClass().getSimpleName();
@@ -23,7 +22,7 @@ public class Check {
         decay = info == null ? 0.05 : info.decay();
     }
 
-    public Check(WirePlayerState player, String name, String type, boolean experimental) {
+    public Check(PlayerState player, String name, String type, boolean experimental) {
         this.player = player;
         this.name = name;
         this.type = type;

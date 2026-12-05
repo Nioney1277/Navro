@@ -1,13 +1,11 @@
 package ac.navro.proxy.prediction.vehicle;
 
-import ac.navro.proxy.compensated.cache.entity.EntityCache;
+import ac.navro.proxy.prediction.compensated.cache.entity.EntityCache;
 import com.google.gson.JsonParser;
-import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
-import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
-
 import java.util.HashSet;
 import java.util.Set;
-
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 
 public record BoatParameters(boolean buoyant, boolean gravity, float base, Set<String> liquids) {
     public static BoatParameters read(EntityCache actor) {
@@ -41,7 +39,7 @@ public record BoatParameters(boolean buoyant, boolean gravity, float base, Set<S
             return !value.equals(rewritten);
         } catch (RuntimeException invalidComponent) { return false; }
     }
-    public static boolean boatPacket(ac.navro.proxy.SessionState session,
+    public static boolean boatPacket(ac.navro.proxy.network.session.SessionState session,
                                      org.cloudburstmc.protocol.bedrock.packet.BedrockPacket packet) {
         long id;
         if (packet instanceof org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket spawn) id = spawn.getRuntimeEntityId();

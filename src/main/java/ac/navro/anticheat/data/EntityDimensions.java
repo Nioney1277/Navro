@@ -3,7 +3,6 @@ package ac.navro.anticheat.data;
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
 
-
 public record EntityDimensions(float width, float height, float eyeHeight, boolean fixed) {
     private EntityDimensions(float width, float height, boolean fixed) {
         this(width, height, height * 0.85F, fixed);

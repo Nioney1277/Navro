@@ -5,24 +5,22 @@ import ac.navro.anticheat.collision.ProtocolCollisionSolver;
 import ac.navro.anticheat.util.MathUtil;
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
-import ac.navro.proxy.SessionState;
-import ac.navro.proxy.collision.EntityCollisionPhysics;
-import ac.navro.proxy.compensated.cache.entity.EntityCache;
-import ac.navro.proxy.data.FluidState;
-import ac.navro.proxy.data.block.NavroBlockState;
-import ac.navro.proxy.data.input.PredictionData;
-import ac.navro.proxy.packets.input.AuthInputPackets;
-import ac.navro.proxy.prediction.ProtocolGroundAirPhysics;
+import ac.navro.proxy.prediction.collision.EntityCollisionPhysics;
+import ac.navro.proxy.prediction.compensated.cache.entity.EntityCache;
+import ac.navro.proxy.common.data.FluidState;
+import ac.navro.proxy.common.data.block.NavroBlockState;
+import ac.navro.proxy.common.data.input.PredictionData;
+import ac.navro.proxy.network.packets.input.AuthInputPackets;
+import ac.navro.proxy.prediction.physics.GroundAirPhysics;
+import ac.navro.proxy.network.session.SessionState;
+import java.util.ArrayList;
+import java.util.HashMap;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.CorrectPlayerMovePredictionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-
 
 public final class VehiclePrediction {
     private final SessionState session;
@@ -31,6 +29,7 @@ public final class VehiclePrediction {
     private float yaw;
     private boolean grounded;
     private int stillTicks;
+    private boolean mountSynchronizationPending;
     private long positionRevision, motionRevision, rotationRevision, physicsRevision;
     private int pendingJump = -1;
     private boolean horseJumping;
@@ -45,6 +44,7 @@ public final class VehiclePrediction {
     private record Carry(Vec3 position, Vec3 velocity, float yaw, boolean grounded, VehiclePhysics.Boat boat, int pendingJump, boolean horseJumping, HorseControl horseControl, Vec3 slowdown) { }
     private record Frame(Drive input, Carry after, float yOffset) { }
     private record Step(Vec3 submitted, Vec3 moved, boolean horizontal, boolean vertical) { }
+    private record HistoricalStep(Carry after, Step step, float offset, java.util.Map<Long, Box> boxes) { }
     private Carry capture() { return new Carry(position.clone(), velocity.clone(), yaw, grounded, boat.copy(), pendingJump, horseJumping, horseControl.copy(), slowdown == null ? null : slowdown.clone()); }
     private void restore(Carry saved) {
         position = saved.position.clone(); velocity = saved.velocity.clone(); yaw = saved.yaw;
@@ -58,12 +58,36 @@ public final class VehiclePrediction {
 
     public void mounted(EntityCache entity) {
         bind(entity);
+        if (entity.boat()) {
+            entity.vehicleSynchronization().link(session.player().vehicleData);
+            return;
+        }
         velocity=Vec3.ZERO.clone();grounded=false;boat=new VehiclePhysics.Boat();
         entity.publishVehiclePose(position,position,velocity,yaw,0,false);
         session.player().setVelocity(Vec3.ZERO.clone());
-        session.synchronizeVehicleMount(position,velocity,yaw,false,entity.boat()?0F:null);
+        mountSynchronizationPending = true;
     }
-    public void reset() { stillTicks = 0; actor = null; position = velocity = null; boat = new VehiclePhysics.Boat(); status = "reset"; pendingJump = -1; horseJumping = false; horseControl = new HorseControl(); slowdown = null; history.clear(); }
+    public void reset() { mountSynchronizationPending = false; stillTicks = 0; actor = null; position = velocity = null; boat = new VehiclePhysics.Boat(); status = "reset"; pendingJump = -1; horseJumping = false; horseControl = new HorseControl(); slowdown = null; history.clear(); }
+
+    public void tickBlockedInput(PlayerAuthInputPacket packet) {
+        var mount = session.player().vehicleData;
+        if (actor == null || !actor.boat() || session.entity(actor.runtimeId()) != actor
+                || mount == null || !mount.driver || mount.vehicleRuntimeId != actor.runtimeId()
+                || mount.vehicleUniqueId != actor.uniqueId() || !actor.vehicleSynchronization().locallyControlled()
+                || !packet.getInputData().contains(PlayerAuthInputData.IN_CLIENT_PREDICTED_IN_VEHICLE)
+                || packet.getPredictedVehicle() != actor.runtimeId() || !VehicleControlInput.valid(packet)) return;
+        var control = VehicleControlInput.decode(packet, true);
+        boat.updatePaddles(control.x, control.z, VehicleControlInput.analogPaddles(packet),
+                packet.getInputData().contains(PlayerAuthInputData.PADDLE_LEFT),
+                packet.getInputData().contains(PlayerAuthInputData.PADDLE_RIGHT));
+        boat.finishPaddles();
+        actor.vehicleSynchronization().publishBoat(boat);
+        var log = session.player().worldDiagnostics();
+        if (log != null) log.event("vehicle_blocked_paddle_tick",
+                ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
+                        "vehicle", actor.runtimeId(), "paddleTick", boat.steps,
+                        "leftPower", boat.left.power(), "rightPower", boat.right.power()));
+    }
 
     public AuthInputPackets.Result run(PlayerAuthInputPacket packet) {
         var wire = session.player();
@@ -88,16 +112,42 @@ public final class VehiclePrediction {
             return null;
         }
         wire.collisionPhysics.begin(session.world(), session.entities(), wire.tick(), null);
-        if (actor != entity) bind(entity);
+        if (actor != entity) mounted(entity);
         if (positionRevision != entity.forcedPositionRevision()) {
             position = entity.acknowledgedPosition(); positionRevision = entity.forcedPositionRevision();
             history.clear();
             stillTicks = 0;
-            boat = new VehiclePhysics.Boat();
+            if (!entity.boat()) boat = new VehiclePhysics.Boat();
         }
         if (motionRevision != entity.motionRevision()) { history.clear(); velocity = motion(entity); motionRevision = entity.motionRevision(); }
         if (rotationRevision != entity.rotationRevision()) { history.clear(); yaw = entity.yaw(); rotationRevision = entity.rotationRevision(); boat.angularVelocity = 0; }
         if (physicsRevision != entity.physicsRevision()) { history.clear(); physicsRevision = entity.physicsRevision(); }
+        boolean valid = packet.getInputData().contains(PlayerAuthInputData.IN_CLIENT_PREDICTED_IN_VEHICLE)
+                && packet.getPredictedVehicle() == entity.runtimeId()
+                && packet.getVehicleRotation() != null && MathUtil.isValid(packet.getVehicleRotation())
+                && packet.getPosition() != null && MathUtil.isValid(packet.getPosition())
+                && packet.getRotation() != null && MathUtil.isValid(packet.getRotation())
+                && VehicleControlInput.valid(packet)
+                && (packet.getAnalogMoveVector() == null || MathUtil.isValid(packet.getAnalogMoveVector()));
+        boolean newVehicleIntent = false;
+        if (entity.boat() && valid && terrainKnown(box(entity, entity.getCurrent().getPos()).expand(1.1F))) {
+            var start = entity.vehicleSynchronization().takeControl();
+            if (start != null) {
+                newVehicleIntent = true;
+                position = start.position();
+                velocity = start.velocity();
+                yaw = start.yaw();
+                if (start.ground() != null) grounded = start.ground();
+                slowdown = null;
+                history.clear();
+                var log = wire.worldDiagnostics();
+                if (log != null) log.event("vehicle_control_activated",
+                        ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
+                                "vehicle", entity.runtimeId(), "position", position.toString(), "velocity", velocity.toString(),
+                                "yaw", yaw, "grounded", grounded, "interpolated", start.interpolated(),
+                                "positionSequence", entity.appliedPositionUpdateSequence()));
+            }
+        }
         Box bounds = box(entity, position);
         if (!terrainKnown(bounds.expand(1.1F))) {
             status = "waiting_for_terrain";
@@ -107,18 +157,10 @@ public final class VehiclePrediction {
             return new AuthInputPackets.Result(wire.tick(), position.distanceTo(wire.unvalidatedPosition()), 0,
                     position.clone(), velocity.clone(), false);
         }
-        boolean valid = packet.getInputData().contains(PlayerAuthInputData.IN_CLIENT_PREDICTED_IN_VEHICLE)
-                && packet.getPredictedVehicle() == entity.runtimeId()
-                && packet.getVehicleRotation() != null && MathUtil.isValid(packet.getVehicleRotation())
-                && packet.getPosition() != null && MathUtil.isValid(packet.getPosition())
-                && packet.getRotation() != null && MathUtil.isValid(packet.getRotation())
-                && VehicleControlInput.valid(packet)
-                && (packet.getAnalogMoveVector() == null || MathUtil.isValid(packet.getAnalogMoveVector()));
-
-        var drive = new Drive(valid ? VehicleControlInput.decode(packet, entity.boat()) : Vec3.ZERO, packet.getRotation() == null ? yaw : packet.getRotation().getY(),
-                valid, VehicleControlInput.analogPaddles(packet),
-                valid && packet.getInputData().contains(PlayerAuthInputData.PADDLE_LEFT),
-                valid && packet.getInputData().contains(PlayerAuthInputData.PADDLE_RIGHT),
+        var drive = new Drive(valid && !newVehicleIntent ? VehicleControlInput.decode(packet, entity.boat()) : Vec3.ZERO, packet.getRotation() == null ? yaw : packet.getRotation().getY(),
+                valid, !newVehicleIntent && VehicleControlInput.analogPaddles(packet),
+                valid && !newVehicleIntent && packet.getInputData().contains(PlayerAuthInputData.PADDLE_LEFT),
+                valid && !newVehicleIntent && packet.getInputData().contains(PlayerAuthInputData.PADDLE_RIGHT),
                 valid && packet.getInputData().contains(PlayerAuthInputData.JUMPING), mount.jumpCharge, wire.simulationFrame());
         mount.jumpCharge = -1;
         Carry before = capture();
@@ -130,6 +172,39 @@ public final class VehiclePrediction {
             return new AuthInputPackets.Result(wire.tick(), position.distanceTo(wire.unvalidatedPosition()), 0,
                     position.clone(), velocity.clone(), false);
         }
+        float vehicleTolerance = session.authInputPackets().context().maxOffset;
+        if (newVehicleIntent && position.distanceTo(wire.unvalidatedPosition()) > vehicleTolerance) {
+            Carry defaultAfter = capture();
+            restore(before);
+            var passengerInput = new Drive(VehicleControlInput.decode(packet, true), drive.riderYaw,
+                    valid, VehicleControlInput.analogPaddles(packet),
+                    packet.getInputData().contains(PlayerAuthInputData.PADDLE_LEFT),
+                    packet.getInputData().contains(PlayerAuthInputData.PADDLE_RIGHT),
+                    drive.jumpDown, drive.charge, drive.simulationFrame);
+            Step passengerStep = advance(passengerInput, entity, parameters);
+            if (passengerStep != null && position.distanceTo(wire.unvalidatedPosition()) <= vehicleTolerance
+                    && velocity.distanceTo(wire.unvalidatedTickEnd()) <= vehicleTolerance) {
+                drive = passengerInput;
+                step = passengerStep;
+                var log = wire.worldDiagnostics();
+                if (log != null) log.event("vehicle_passenger_intent_ready",
+                        ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
+                                "vehicle", entity.runtimeId(), "position", position.toString(), "velocity", velocity.toString()));
+            } else restore(defaultAfter);
+        }
+        HistoricalStep historical = entity.boat() && valid
+                && position.distanceTo(wire.unvalidatedPosition()) > vehicleTolerance
+                ? historicalCollisionStep(before, drive, entity, parameters, step) : null;
+        if (historical != null) {
+            restore(historical.after());
+            step = historical.step();
+            var diagnostic = wire.worldDiagnostics();
+            if (diagnostic != null) diagnostic.event("vehicle_historical_entity_collision_candidate",
+                    ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
+                            "inputTick", wire.tick(), "vehicle", entity.runtimeId(), "entities", historical.boxes().keySet(),
+                            "offset", historical.offset(), "position", position.toVector3f(), "velocity", velocity.toVector3f()));
+        }
+        boolean synchronizing = valid && mountSynchronizationPending;
         Vec3 travel = position.subtract(before.position);
 
         stillTicks = travel.horizontalLengthSquared() <= 9.801E-5F && travel.y == 0 ? stillTicks + 1 : 0;
@@ -140,35 +215,71 @@ public final class VehiclePrediction {
 
         float tolerance = session.authInputPackets().context().maxOffset;
         boolean accepted = valid && raw <= tolerance;
-        status = accepted ? "predicted" : valid ? "offset" : "invalid_vehicle_input";
+        status = synchronizing ? "mount_sync" : accepted ? "predicted" : valid ? "offset" : "invalid_vehicle_input";
         resolve(step.moved, step.horizontal, step.vertical);
         var context = session.authInputPackets().context();
         context.begin(); context.beforeCollision = step.submitted; context.afterCollision = step.moved;
         context.lastTickFinalVelocity = velocity.clone();
         context.predictionResult = new PredictionData(step.submitted, step.moved, velocity.clone());
-        if(valid&&!accepted&&!session.teleports().hasPendingCorrection()) {
-            var check=(ac.navro.proxy.check.impl.prediction.VehiclePredictionCheck)wire.getCheckHolder()
-                    .get(ac.navro.proxy.check.impl.prediction.VehiclePredictionCheck.class);
+        if(valid&&!accepted&&!synchronizing&&!session.teleports().hasPendingCorrection()) {
+            var check=(ac.navro.proxy.check.impl.prediction.VehicleOffset)wire.getCheckHolder()
+                    .get(ac.navro.proxy.check.impl.prediction.VehicleOffset.class);
             if(check!=null)check.check(raw,step.moved,wire.unvalidatedPosition().subtract(before.position));
         }
         session.cachePredictionFrame(context);
-        if (!accepted) session.correctVehicle(position, velocity, yaw, grounded, actor.boat() ? boat.angularVelocity : null);
+        if (synchronizing) {
+            if (session.synchronizeVehicleMount(position, velocity, yaw, grounded, actor.boat() ? boat.angularVelocity : null)) {
+                mountSynchronizationPending = false;
+                var log = wire.worldDiagnostics();
+                if (log != null) log.event("vehicle_mount_sync_sent",
+                        ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
+                                "vehicle", entity.runtimeId(), "sourceFrame", wire.simulationFrame(),
+                                "position", position.toString(), "velocity", velocity.toString()));
+            }
+        } else if (!accepted) session.correctVehicle(position, velocity, yaw, grounded, actor.boat() ? boat.angularVelocity : null);
         publishDebug(packet, entity, before.position, step.moved, raw);
         var reportedRotation = packet.getVehicleRotation();
         packet.setVehicleRotation(Vector2f.from(0, yaw));
         wire.completePredictionInput();
         session.teleports().finishCorrectionCooldown();
         var trace = wire.worldDiagnostics();
-        if (trace != null) trace.event("vehicle_prediction", ac.navro.proxy.diagnostics.WorldCollisionDiagnostics.fields(
+        if (trace != null && raw > tolerance) {
+            var nearby = session.entities().values().stream()
+                    .filter(other -> other != entity && other.getCurrent() != null
+                            && other.getCurrent().getPos().squaredDistanceTo(before.position) < 64)
+                    .limit(16).map(other -> ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
+                            "entity", other.runtimeId(), "type", other.identifier(),
+                            "collidable", other.collidableFlag(), "stackable", other.stackable(),
+                            "currentBox", coordinates(other.collisionBox()),
+                            "serverPosition", other.getServerPosition().toString(),
+                            "sentSequence", other.queuedPositionUpdateSequence(),
+                            "ackSequence", other.appliedPositionUpdateSequence(),
+                            "history", other.collisionHistory(wire.tick()).stream().map(VehiclePrediction::coordinates).toList()))
+                    .toList();
+            trace.event("vehicle_collision_mismatch", ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
+                    "vehicle", entity.runtimeId(), "clientFrame", wire.simulationFrame(),
+                    "beforePosition", before.position.toString(), "beforeVelocity", before.velocity.toString(),
+                    "submitted", step.submitted.toString(), "resolved", step.moved.toString(),
+                    "actorBox", coordinates(box(entity, before.position)),
+                    "actorStackable", entity.stackable(), "actorCollidable", entity.collidableFlag(), "nearby", nearby));
+        }
+        if (trace != null) trace.event("vehicle_prediction", ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
                 "vehicle", entity.runtimeId(), "kind", entity.identifier(), "status", status, "offset", Float.isFinite(raw) ? raw : null,
                 "rotationOffset", Float.isFinite(rotationOffset) ? rotationOffset : null, "yaw", yaw, "grounded", grounded,
                 "inputMode", String.valueOf(packet.getInputMode()), "interactionModel", String.valueOf(packet.getInputInteractionModel()),
                 "motion", String.valueOf(packet.getMotion()), "analogMoveVector", String.valueOf(packet.getAnalogMoveVector()),
                 "reportedRotation", String.valueOf(reportedRotation), "control", drive.control.toString(), "analogPaddles", drive.analog,
+                "newVehicleIntent", newVehicleIntent, "paddleTick", boat.steps,
+                "priorLeftPower", before.boat.left.power(), "priorRightPower", before.boat.right.power(),
                 "position", position.toString(), "clientPosition", wire.unvalidatedPosition().toString(),
                 "velocity", velocity.toString(), "clientVelocity", wire.unvalidatedTickEnd().toString(),
                 "angularVelocity", boat.angularVelocity, "leftPower", boat.left.power(), "rightPower", boat.right.power()));
         return new AuthInputPackets.Result(wire.tick(), raw, raw, position.clone(), velocity.clone(), accepted);
+    }
+
+    private static java.util.List<Float> coordinates(Box box) {
+        return box == null ? java.util.List.of() : java.util.List.of(
+                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
     }
 
     private void publishDebug(PlayerAuthInputPacket input, EntityCache entity, Vec3 origin,
@@ -184,7 +295,44 @@ public final class VehiclePrediction {
                         offset, predictedMovement == null ? null : yaw, rotation == null ? null : rotation.getY()));
     }
 
+    private HistoricalStep historicalCollisionStep(Carry before, Drive drive, EntityCache entity,
+                                                    BoatParameters parameters, Step baseline) {
+        float baselineOffset = position.distanceTo(session.player().unvalidatedPosition());
+        Box start = box(entity, before.position);
+        float stepHeight = Math.max(0, entity.attribute("minecraft:step_height", 0));
+        Box query = CollisionQuery.buildCollisionQuery(start, baseline.submitted(), stepHeight);
+        var other = new HashMap<Long, EntityCache>();
+        session.entities().forEach((id, value) -> {
+            if (value != entity && (!value.inVehicle() || value.boat() || value.happyGhast())) other.put(id, value);
+        });
+        var actors = EntityCollisionPhysics.snapshotActors(other);
+        var candidates = ac.navro.proxy.prediction.collision.EntityCollisionHistory.candidateSets(actors, query, start.expand(2.0F),
+                entity.runtimeId(), session.world().dimension(), entity.stackable(), entity.boat());
+        if (candidates.isEmpty()) return null;
+
+        Carry baselineAfter = capture();
+        HistoricalStep best = null;
+        for (var candidate : candidates) {
+            restore(before);
+            Step alternative = advance(drive, entity, parameters, candidate);
+            if (alternative == null) continue;
+            float offset = position.distanceTo(session.player().unvalidatedPosition());
+            if (Float.isFinite(offset) && offset + 1.0E-7F < baselineOffset
+                    && (best == null || offset < best.offset()))
+                best = new HistoricalStep(capture(), alternative, offset, candidate);
+        }
+        restore(before);
+        if (best != null) return best;
+        restore(baselineAfter);
+        return null;
+    }
+
     private Step advance(Drive drive, EntityCache entity, BoatParameters parameters) {
+        return advance(drive, entity, parameters, java.util.Map.of());
+    }
+
+    private Step advance(Drive drive, EntityCache entity, BoatParameters parameters,
+                         java.util.Map<Long, Box> poseOverrides) {
         Box bounds = box(entity, position);
         boolean wasGrounded = grounded;
         Vec3 starting = velocity.clone();
@@ -243,7 +391,7 @@ public final class VehiclePrediction {
 
         Box query = CollisionQuery.buildCollisionQuery(bounds, submitted, step);
         if (!terrainKnown(query)) return null;
-        var shapes = colliders(query, bounds);
+        var shapes = colliders(query, bounds, poseOverrides);
         var moved = ProtocolCollisionSolver.solveResolved(submitted, bounds, shapes, new Vec3(.1F, .1F, .1F), step, grounded);
         boolean vertical = submitted.y != moved.movement.y;
         boolean horizontal = submitted.x != moved.movement.x || submitted.z != moved.movement.z;
@@ -312,14 +460,16 @@ public final class VehiclePrediction {
         position = entity.getCurrent().getPos().clone(); velocity = motion(entity); yaw = entity.yaw();
         positionRevision = entity.forcedPositionRevision(); physicsRevision = entity.physicsRevision(); motionRevision = entity.motionRevision(); rotationRevision = entity.rotationRevision();
         Box bounds = box(entity, position);
-        grounded = colliders(bounds.expand(.01F), bounds).stream().anyMatch(b -> bounds.offset(0, -.001F, 0).intersects(b));
+        grounded = colliders(bounds.expand(.01F), bounds, java.util.Map.of()).stream()
+                .anyMatch(b -> bounds.offset(0, -.001F, 0).intersects(b));
         var seed = entity.vehiclePose();
+        if (entity.boat()) boat = entity.vehicleSynchronization().boat();
         if (seed != null) {
             velocity = seed.velocity().clone(); grounded = seed.ground();
             boat.angularVelocity = seed.angularVelocity();
         }
         var log = session.player().worldDiagnostics();
-        if (log != null) log.event("vehicle_prediction_start", ac.navro.proxy.diagnostics.WorldCollisionDiagnostics.fields(
+        if (log != null) log.event("vehicle_prediction_start", ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
                 "vehicle", entity.runtimeId(), "position", position.toString(), "yaw", yaw,
                 "velocity", velocity.toString(), "retainedActor", seed != null));
     }
@@ -327,8 +477,10 @@ public final class VehiclePrediction {
         var motion = entity.motion(); return motion == null ? Vec3.ZERO.clone() : new Vec3(motion.x(), motion.y(), motion.z());
     }
     private void resolve(Vec3 moved, boolean horizontal, boolean vertical) {
-        if (actor != null && session.entity(actor.runtimeId()) == actor)
+        if (actor != null && session.entity(actor.runtimeId()) == actor) {
             actor.publishVehiclePose(position.subtract(moved), position, velocity, yaw, boat.angularVelocity, grounded);
+            if (actor.boat()) actor.vehicleSynchronization().publishBoat(boat);
+        }
         var wire = session.player(); wire.setResolvedPosition(position.clone(), wire.boundingBox(), false, true);
         wire.setVelocity(velocity); wire.setCollisionResult(horizontal, vertical, grounded); wire.setAfterCollision(moved);
     }
@@ -336,9 +488,9 @@ public final class VehiclePrediction {
         float width = entity.getDimensions().width(), height = entity.getDimensions().height();
         if (entity.boat()) {
             var metadata = entity.metadata();
-            var specifiedWidth = ac.navro.proxy.util.EntityMetadataUtil.getFloat(metadata, EntityDataTypes.WIDTH);
-            var specifiedHeight = ac.navro.proxy.util.EntityMetadataUtil.getFloat(metadata, EntityDataTypes.HEIGHT);
-            var scale = ac.navro.proxy.util.EntityMetadataUtil.getFloat(metadata, EntityDataTypes.SCALE);
+            var specifiedWidth = ac.navro.proxy.common.util.EntityMetadataUtil.getFloat(metadata, EntityDataTypes.WIDTH);
+            var specifiedHeight = ac.navro.proxy.common.util.EntityMetadataUtil.getFloat(metadata, EntityDataTypes.HEIGHT);
+            var scale = ac.navro.proxy.common.util.EntityMetadataUtil.getFloat(metadata, EntityDataTypes.SCALE);
             width = (specifiedWidth == null ? 1.375F : specifiedWidth) * (scale == null ? 1 : scale);
             height = (specifiedHeight == null ? .5625F : specifiedHeight) * (scale == null ? 1 : scale);
         }
@@ -354,13 +506,16 @@ public final class VehiclePrediction {
             if (!world.areSectionsKnown(cx << 4, cz << 4, (int) Math.floor(query.minY), (int) Math.floor(query.maxY))) return false;
         return true;
     }
-    private java.util.List<Box> colliders(Box query, Box bounds) {
+    private java.util.List<Box> colliders(Box query, Box bounds, java.util.Map<Long, Box> poseOverrides) {
         var result = new ArrayList<Box>();
         for (var entry : session.collisionWorld().movementEntries(query)) result.add(entry.shape());
         var other = new HashMap<Long, EntityCache>();
-        session.entities().forEach((id, value) -> { if (value != actor && !value.inVehicle()) other.put(id, value); });
+        session.entities().forEach((id, value) -> {
+            if (value != actor && (!value.inVehicle() || value.boat() || value.happyGhast())) other.put(id, value);
+        });
         result.addAll(EntityCollisionPhysics.nearbyShapes(EntityCollisionPhysics.snapshotActors(other), bounds,
-                session.player().runtimeId(), session.world().dimension(), actor != null && actor.stackable()));
+                session.player().runtimeId(), session.world().dimension(), actor != null && actor.stackable(),
+                actor != null && actor.boat(), poseOverrides));
         return result;
     }
     private NavroBlockState block(float x, float y, float z) {
@@ -445,7 +600,7 @@ public final class VehiclePrediction {
 
         resolve(Vec3.ZERO,false,false);
     }
-    public boolean applyHardCorrection(ac.navro.proxy.teleport.data.CorrectionResetData reset) {
+    public boolean applyHardCorrection(ac.navro.proxy.prediction.teleport.data.CorrectionResetData reset) {
         var target=reset.vehicle();var mount=session.player().vehicleData;
         if(target==null||mount==null||mount.vehicleRuntimeId!=target.actor().runtimeId()
                 ||session.entity(mount.vehicleRuntimeId)!=target.actor())return false;

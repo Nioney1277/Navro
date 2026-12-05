@@ -2,16 +2,15 @@ package ac.navro.proxy.prediction.vehicle;
 
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
-import ac.navro.proxy.SessionState;
-import ac.navro.proxy.collision.CollisionPhysicsState;
-import ac.navro.proxy.data.FluidState;
-import ac.navro.proxy.data.block.NavroBlockState;
-import ac.navro.proxy.data.block.NetworkBlockState;
-import ac.navro.proxy.data.block.BedrockBlockProperties;
-import ac.navro.proxy.prediction.fluid.FluidBlockCollision;
+import ac.navro.proxy.prediction.collision.CollisionPhysicsState;
+import ac.navro.proxy.common.data.FluidState;
+import ac.navro.proxy.common.data.block.BedrockBlockProperties;
+import ac.navro.proxy.common.data.block.NavroBlockState;
+import ac.navro.proxy.common.data.block.NetworkBlockState;
+import ac.navro.proxy.prediction.environment.FluidBlockCollision;
+import ac.navro.proxy.network.session.SessionState;
 import java.util.ArrayList;
 import java.util.List;
-
 
 final class VehicleEnvironment {
     final SessionState session;

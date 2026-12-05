@@ -6,7 +6,6 @@ import (
 )
 
 type ConnectedPing struct {
-
 	PingTime int64
 }
 

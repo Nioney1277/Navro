@@ -3,7 +3,6 @@ package ac.navro.anticheat.collision;
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
 
-
 public final class CollisionQuery {
     private static final float MAX_MOVE_LENGTH_SQUARED = 256.0F;
     private static final float MAX_MOVE_LENGTH = 16.0F;
@@ -12,6 +11,15 @@ public final class CollisionQuery {
     private static final float SNEAK_SUPPORT_DISTANCE_SCALE = 1.01F;
 
     private CollisionQuery() {}
+
+
+    public static Vec3 clamp(int protocol, Vec3 movement) {
+        if (protocol == 291 || (protocol == 313 || HistoricalActorCollisionSolver.usesFiniteAxisLimit(protocol))
+                && Float.isFinite(movement.x)
+                && Float.isFinite(movement.y) && Float.isFinite(movement.z))
+            return LegacyCollisionSolver.bounded(movement);
+        return clamp(movement);
+    }
 
     public static Vec3 clamp(Vec3 movement) {
         float lengthSquared = movement.x * movement.x + movement.y * movement.y + movement.z * movement.z;

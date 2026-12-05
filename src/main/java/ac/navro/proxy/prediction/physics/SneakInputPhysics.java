@@ -1,0 +1,39 @@
+package ac.navro.proxy.prediction.physics;
+
+import ac.navro.anticheat.util.MathUtil;
+import ac.navro.anticheat.util.math.Vec3;
+import ac.navro.proxy.prediction.collision.CollisionShapeEntry;
+import ac.navro.proxy.prediction.engine.VelocityType;
+import ac.navro.proxy.prediction.state.PredictionContext;
+
+public final class SneakInputPhysics {
+    private SneakInputPhysics() { }
+
+    public static boolean shouldScale(final PredictionContext player) {
+
+        if (FlightPhysics.usesHistoricalFlight(player.wire.protocolVersion())
+                && player.getFlagTracker().isFlying()) return false;
+        final boolean sneaking = player.getFlagTracker().has("SNEAKING")
+                || player.getInputData().contains(org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData.STOP_SNEAKING);
+
+
+        final boolean crawling = player.fluidPrediction.inputActive ? player.fluidPrediction.wasCrawling
+                : player.getFlagTracker().has("CRAWLING");
+
+        return (sneaking || crawling
+                || player.getFlagTracker().has("GLIDING")) && !player.fluidPrediction.waterTravel;
+    }
+
+    public static Vec3 scale(final PredictionContext player, final Vec3 input,
+                             final boolean swiftSneak, final boolean commit) {
+        return input.multiply(factor(player, swiftSneak, commit));
+    }
+
+    public static float factor(final PredictionContext player, final boolean swiftSneak, final boolean commit) {
+        final int ticks = shouldScale(player) ? player.ticksSinceCanSlowdown + 1 : 0;
+        if (commit) player.ticksSinceCanSlowdown = ticks;
+        if (ticks == 0) return 1;
+        final float multiplier = 0.3F + (ticks > 2 && swiftSneak ? player.sneakingAttributeModifier : 0);
+        return MathUtil.clamp(multiplier, 0, 1);
+    }
+}

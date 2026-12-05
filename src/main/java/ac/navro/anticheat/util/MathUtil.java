@@ -2,7 +2,6 @@ package ac.navro.anticheat.util;
 
 import ac.navro.anticheat.util.math.Vec3;
 
-
 public final class MathUtil {
     public static final float DEGREE_TO_RAD = 0.017453292F;
     private MathUtil() {}
@@ -24,8 +23,8 @@ public final class MathUtil {
     public static float sqrt(float value){return (float)Math.sqrt(value);}
     public static Vec3 getRotationVector(float pitch,float yaw){
         final float negativePitch=-pitch*DEGREE_TO_RAD; final float shiftedYaw=-yaw*DEGREE_TO_RAD-3.1415927F;
-        final float horizontal=-BdsTrigMath.cos(negativePitch);
-        return new Vec3(BdsTrigMath.sin(shiftedYaw)*horizontal,BdsTrigMath.sin(negativePitch),BdsTrigMath.cos(shiftedYaw)*horizontal);
+        final float horizontal=-VanillaTrigMath.cos(negativePitch);
+        return new Vec3(VanillaTrigMath.sin(shiftedYaw)*horizontal,VanillaTrigMath.sin(negativePitch),VanillaTrigMath.cos(shiftedYaw)*horizontal);
     }
     public static Vec3 getInputVector(Vec3 movementInput,float speed,float yaw){
         final float squared=movementInput.x*movementInput.x+movementInput.y*movementInput.y+movementInput.z*movementInput.z;

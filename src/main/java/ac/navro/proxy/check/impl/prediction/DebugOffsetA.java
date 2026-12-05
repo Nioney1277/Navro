@@ -1,19 +1,18 @@
 package ac.navro.proxy.check.impl.prediction;
 
-import ac.navro.proxy.SessionState;
+import ac.navro.anticheat.util.math.Vec3;
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.impl.OffsetHandlerCheck;
-import ac.navro.proxy.state.WirePlayerState;
-import ac.navro.proxy.prediction.live.PredictionContext;
-import ac.navro.anticheat.util.math.Vec3;
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.prediction.state.PredictionContext;
+import ac.navro.proxy.network.session.SessionState;
 import java.util.Locale;
-
 
 @CheckInfo(name = "DebugOffset")
 public final class DebugOffsetA extends OffsetHandlerCheck {
     private final PredictionContext prediction;
 
-    public DebugOffsetA(WirePlayerState player, PredictionContext prediction) {
+    public DebugOffsetA(PlayerState player, PredictionContext prediction) {
         super(player, prediction);
         this.prediction = prediction;
     }
@@ -23,7 +22,7 @@ public final class DebugOffsetA extends OffsetHandlerCheck {
         SessionState session = prediction.session;
         PredictionContext player = prediction;
         if(!session.hasDebugSubscribers())return;
-        float maxOffset=player.getMaxOffset();float eotOffset=player.unvalidatedTickEnd.distanceTo(player.velocity);
+        float maxOffset=player.getMaxOffset();float eotOffset=session.player().hasClientVelocity()?player.unvalidatedTickEnd.distanceTo(player.velocity):0;
         Vec3 predicted=player.position.subtract(player.prevUnvalidatedPosition);
         Vec3 actual=player.unvalidatedPosition.subtract(player.prevUnvalidatedPosition);
         if(actual.length()<=1e-5&&offset<=maxOffset&&eotOffset<=maxOffset)return;
@@ -37,7 +36,7 @@ public final class DebugOffsetA extends OffsetHandlerCheck {
         boolean water=player.fluidPrediction.liquids!=null&&player.fluidPrediction.liquids.water().touching();
         session.sendDebug(false,prefix+color+"A: "+actual.x+","+actual.y+","+actual.z+", SPRINTING="+session.player().hasFlag(3)+", SNEAKING="+session.player().hasFlag(1)+", water="+water);
         session.sendDebug(false,prefix+"A EOT: "+player.velocity.toVector3f());
-        session.sendDebug(false,prefix+"EOT O: "+(eotOffset>1e-4?"§b":"§a")+eotOffset+","+player.unvalidatedTickEnd.toVector3f());
+        if(session.player().hasClientVelocity())session.sendDebug(false,prefix+"EOT O: "+(eotOffset>1e-4?"§b":"§a")+eotOffset+","+player.unvalidatedTickEnd.toVector3f());
     }
     public record VehicleFrame(String type, long runtimeId, String status,
                                Vec3 predictedMovement, Vec3 actualMovement,

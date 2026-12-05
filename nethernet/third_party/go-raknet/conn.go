@@ -19,8 +19,6 @@ import (
 )
 
 const (
-
-
 	protocolVersion byte = 11
 
 	minMTUSize    = 400
@@ -28,16 +26,8 @@ const (
 	maxWindowSize = 2048
 )
 
-
-
-
-
 type Conn struct {
-
-
 	rtt atomic.Int64
-
-
 
 	systemStart time.Time
 
@@ -63,42 +53,24 @@ type Conn struct {
 	seq, orderIndex, messageIndex uint24
 	splitID                       uint32
 
-
-
-
 	mtu uint16
 
-
-
-
 	splits map[uint16][][]byte
-
-
-
 
 	win *datagramWindow
 
 	ackMu sync.Mutex
 
-
-
 	ackSlice []uint24
-
-
 
 	packetQueue *packetQueue
 
-
 	packets *internal.ElasticChan[[]byte]
-
-
 
 	retransmission *resendMap
 
 	lastActivity atomic.Pointer[time.Time]
 }
-
-
 
 func newConn(conn net.PacketConn, raddr net.Addr, mtu uint16, h connectionHandler) *Conn {
 	mtu = clampMTU(mtu, minMTUSize)
@@ -125,7 +97,6 @@ func newConn(conn net.PacketConn, raddr net.Addr, mtu uint16, h connectionHandle
 	return c
 }
 
-
 func clampMTU(mtu, minMTU uint16) uint16 {
 	if mtu == 0 || mtu > maxMTUSize {
 		return maxMTUSize
@@ -133,14 +104,9 @@ func clampMTU(mtu, minMTU uint16) uint16 {
 	return max(mtu, minMTU)
 }
 
-
-
 func (conn *Conn) effectiveMTU() uint16 {
 	return conn.mtu - 28
 }
-
-
-
 
 func (conn *Conn) startTicking() {
 	var (
@@ -190,13 +156,11 @@ func (conn *Conn) startTicking() {
 	}
 }
 
-
 func (conn *Conn) flushACKs() {
 	conn.ackMu.Lock()
 	defer conn.ackMu.Unlock()
 
 	if len(conn.ackSlice) > 0 {
-
 
 		if err := conn.sendACK(conn.ackSlice...); err != nil {
 			return
@@ -204,9 +168,6 @@ func (conn *Conn) flushACKs() {
 		conn.ackSlice = conn.ackSlice[:0]
 	}
 }
-
-
-
 
 func (conn *Conn) checkResend(now time.Time) {
 	conn.mu.Lock()
@@ -221,7 +182,6 @@ func (conn *Conn) checkResend(now time.Time) {
 
 	for seq, t := range conn.retransmission.unacknowledged {
 
-
 		if now.Sub(t.timestamp) > delay {
 			resend = append(resend, seq)
 		}
@@ -229,19 +189,9 @@ func (conn *Conn) checkResend(now time.Time) {
 	_ = conn.resend(resend)
 }
 
-
-
-
-
 func (conn *Conn) Write(b []byte) (n int, err error) {
 	return conn.writeWithReliability(b, reliabilityReliableOrdered)
 }
-
-
-
-
-
-
 
 func (conn *Conn) writeWithReliability(b []byte, rel reliability) (n int, err error) {
 	select {
@@ -254,11 +204,6 @@ func (conn *Conn) writeWithReliability(b []byte, rel reliability) (n int, err er
 		return n, conn.error(err, "write")
 	}
 }
-
-
-
-
-
 
 func (conn *Conn) write(b []byte, rel reliability) (n int, err error) {
 	fragments := split(b, conn.effectiveMTU())
@@ -277,8 +222,6 @@ func (conn *Conn) write(b []byte, rel reliability) (n int, err error) {
 			pk.content = make([]byte, len(content))
 		}
 
-
-
 		pk.content = pk.content[:len(content)]
 		copy(pk.content, content)
 
@@ -288,7 +231,6 @@ func (conn *Conn) write(b []byte, rel reliability) (n int, err error) {
 			pk.messageIndex = conn.messageIndex.Inc()
 		}
 		if pk.split = len(fragments) > 1; pk.split {
-
 
 			pk.splitCount = uint32(len(fragments))
 			pk.splitIndex = uint32(splitIndex)
@@ -302,10 +244,6 @@ func (conn *Conn) write(b []byte, rel reliability) (n int, err error) {
 	return n, nil
 }
 
-
-
-
-
 func (conn *Conn) Read(b []byte) (n int, err error) {
 	pk, ok := conn.packets.Recv(conn.ctx)
 	if !ok {
@@ -316,9 +254,6 @@ func (conn *Conn) Read(b []byte) (n int, err error) {
 	return copy(b, pk), err
 }
 
-
-
-
 func (conn *Conn) ReadPacket() (b []byte, err error) {
 	pk, ok := conn.packets.Recv(conn.ctx)
 	if !ok {
@@ -327,22 +262,14 @@ func (conn *Conn) ReadPacket() (b []byte, err error) {
 	return pk, err
 }
 
-
-
-
 func (conn *Conn) Close() error {
 	conn.closing.CompareAndSwap(0, time.Now().Unix())
 	return nil
 }
 
-
-
-
 func (conn *Conn) Context() context.Context {
 	return conn.ctx
 }
-
-
 
 func (conn *Conn) closeImmediately() {
 	conn.once.Do(func() {
@@ -361,34 +288,23 @@ func (conn *Conn) closeImmediately() {
 	})
 }
 
-
-
 func (conn *Conn) RemoteAddr() net.Addr {
 	return conn.raddr
 }
-
-
 
 func (conn *Conn) LocalAddr() net.Addr {
 	return conn.conn.LocalAddr()
 }
 
-
 func (conn *Conn) SetReadDeadline(time.Time) error { return ErrNotSupported }
-
 
 func (conn *Conn) SetWriteDeadline(time.Time) error { return ErrNotSupported }
 
-
 func (conn *Conn) SetDeadline(time.Time) error { return ErrNotSupported }
-
-
-
 
 func (conn *Conn) Latency() time.Duration {
 	return time.Duration(conn.rtt.Load() / 2)
 }
-
 
 func (conn *Conn) send(pk encoding.BinaryMarshaler) error {
 	b, _ := pk.MarshalBinary()
@@ -396,18 +312,13 @@ func (conn *Conn) send(pk encoding.BinaryMarshaler) error {
 	return err
 }
 
-
-
 func (conn *Conn) sendUnreliable(pk encoding.BinaryMarshaler) error {
 	b, _ := pk.MarshalBinary()
 	_, err := conn.writeWithReliability(b, reliabilityUnreliable)
 	return err
 }
 
-
 var packetPool = sync.Pool{New: func() any { return &packet{reliability: reliabilityReliableOrdered} }}
-
-
 
 func (conn *Conn) receive(b []byte) error {
 	t := time.Now()
@@ -424,9 +335,6 @@ func (conn *Conn) receive(b []byte) error {
 	return nil
 }
 
-
-
-
 func (conn *Conn) receiveDatagram(b []byte) error {
 	if len(b) < 3 {
 		return fmt.Errorf("read datagram: %w", io.ErrUnexpectedEOF)
@@ -434,19 +342,14 @@ func (conn *Conn) receiveDatagram(b []byte) error {
 	seq := loadUint24(b)
 	if !conn.win.add(seq) {
 
-
-
-
 		return nil
 	}
 	conn.ackMu.Lock()
-
 
 	conn.ackSlice = append(conn.ackSlice, seq)
 	conn.ackMu.Unlock()
 
 	if conn.win.shift() == 0 {
-
 
 		rtt := time.Duration(conn.rtt.Load())
 		if missing := conn.win.missing(rtt + rtt/2); len(missing) > 0 {
@@ -460,7 +363,6 @@ func (conn *Conn) receiveDatagram(b []byte) error {
 	}
 	return conn.handleDatagram(b[3:])
 }
-
 
 func (conn *Conn) handleDatagram(b []byte) error {
 	for len(b) > 0 {
@@ -480,9 +382,6 @@ func (conn *Conn) handleDatagram(b []byte) error {
 	}
 	return nil
 }
-
-
-
 
 func (conn *Conn) receivePacket(packet *packet) error {
 	if packet.reliability != reliabilityReliableOrdered {
@@ -505,9 +404,6 @@ func (conn *Conn) receivePacket(packet *packet) error {
 }
 
 var errZeroPacket = errors.New("handle packet: zero packet length")
-
-
-
 
 func (conn *Conn) handlePacket(b []byte) error {
 	if len(b) == 0 {
@@ -539,9 +435,6 @@ func resolve(addr net.Addr) netip.AddrPort {
 	return netip.AddrPort{}
 }
 
-
-
-
 func (conn *Conn) receiveSplitPacket(p *packet) error {
 	const maxSplitCount = 512
 	const maxConcurrentSplits = 16
@@ -559,13 +452,11 @@ func (conn *Conn) receiveSplitPacket(p *packet) error {
 	}
 	if p.splitIndex > uint32(len(m)-1) {
 
-
 		return fmt.Errorf("split packet: split index %v is out of range (0 - %v)", p.splitIndex, len(m)-1)
 	}
 	m[p.splitIndex] = p.content
 
 	if slices.ContainsFunc(m, func(i []byte) bool { return len(i) == 0 }) {
-
 
 		return nil
 	}
@@ -575,22 +466,15 @@ func (conn *Conn) receiveSplitPacket(p *packet) error {
 	return conn.receivePacket(p)
 }
 
-
-
 func (conn *Conn) sendACK(packets ...uint24) error {
 	defer conn.ackBuf.Reset()
 	return conn.sendAcknowledgement(packets, bitFlagACK, conn.ackBuf)
 }
 
-
-
 func (conn *Conn) sendNACK(packets []uint24) error {
 	defer conn.nackBuf.Reset()
 	return conn.sendAcknowledgement(packets, bitFlagNACK, conn.nackBuf)
 }
-
-
-
 
 func (conn *Conn) sendAcknowledgement(packets []uint24, bitflag byte, buf *bytes.Buffer) error {
 	ack := &acknowledgement{packets: packets}
@@ -598,7 +482,6 @@ func (conn *Conn) sendAcknowledgement(packets []uint24, bitflag byte, buf *bytes
 	for len(ack.packets) != 0 {
 		buf.WriteByte(bitflag | bitFlagDatagram)
 		n := ack.write(buf, conn.effectiveMTU())
-
 
 		ack.packets = ack.packets[n:]
 		if err := conn.writeTo(buf.Bytes(), conn.raddr); err != nil {
@@ -608,9 +491,6 @@ func (conn *Conn) sendAcknowledgement(packets []uint24, bitflag byte, buf *bytes
 	}
 	return nil
 }
-
-
-
 
 func (conn *Conn) handleACK(b []byte) error {
 	conn.mu.Lock()
@@ -624,15 +504,12 @@ func (conn *Conn) handleACK(b []byte) error {
 
 		if p, ok := conn.retransmission.acknowledge(sequenceNumber); ok {
 
-
 			p.content = p.content[:0]
 			packetPool.Put(p)
 		}
 	}
 	return nil
 }
-
-
 
 func (conn *Conn) handleNACK(b []byte) error {
 	conn.mu.Lock()
@@ -644,8 +521,6 @@ func (conn *Conn) handleNACK(b []byte) error {
 	}
 	return conn.resend(nack.packets)
 }
-
-
 
 func (conn *Conn) resend(sequenceNumbers []uint24) (err error) {
 	for _, sequenceNumber := range sequenceNumbers {
@@ -660,8 +535,6 @@ func (conn *Conn) resend(sequenceNumbers []uint24) (err error) {
 	return nil
 }
 
-
-
 func (conn *Conn) sendDatagram(pk *packet) error {
 	conn.buf.WriteByte(bitFlagDatagram | bitFlagNeedsBAndAS)
 	seq := conn.seq.Inc()
@@ -670,7 +543,6 @@ func (conn *Conn) sendDatagram(pk *packet) error {
 	defer conn.buf.Reset()
 
 	if pk.reliability.reliable() {
-
 
 		conn.retransmission.add(seq, pk)
 	}
@@ -681,10 +553,6 @@ func (conn *Conn) sendDatagram(pk *packet) error {
 	return nil
 }
 
-
-
-
-
 func (conn *Conn) writeTo(p []byte, raddr net.Addr) error {
 	if _, err := conn.conn.WriteTo(p, raddr); errors.Is(err, net.ErrClosed) {
 		return fmt.Errorf("write to: %w", err)
@@ -694,14 +562,11 @@ func (conn *Conn) writeTo(p []byte, raddr net.Addr) error {
 	return nil
 }
 
-
 func (conn *Conn) SystemUptime() time.Duration {
 	return time.Since(conn.systemStart)
 }
 
-
 var startTime = time.Now()
-
 
 func timestamp() int64 {
 	return time.Since(startTime).Milliseconds()

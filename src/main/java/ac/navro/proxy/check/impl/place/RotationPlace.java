@@ -1,29 +1,26 @@
 package ac.navro.proxy.check.impl.place;
 
-import ac.navro.proxy.util.block.PlacementContext;
-
 import ac.navro.anticheat.util.Pair;
 import ac.navro.anticheat.util.math.Box;
-import ac.navro.anticheat.util.math.Vec3;
 import ac.navro.anticheat.util.math.Direction;
+import ac.navro.anticheat.util.math.Vec3;
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.impl.PacketCheck;
-import ac.navro.proxy.state.WirePlayerState;
-import ac.navro.proxy.data.vanilla.GameType;
-import ac.navro.proxy.packets.input.PacketEvent;
-import ac.navro.proxy.util.reach.CameraCandidates;
-import ac.navro.proxy.util.reach.PlacementCameraSnapshot;
-import ac.navro.proxy.util.block.PlacementContext.*;
-import org.cloudburstmc.protocol.bedrock.packet.*;
-import org.cloudburstmc.protocol.bedrock.data.InputMode;
-import org.cloudburstmc.protocol.bedrock.data.InputInteractionModel;
-import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
-
+import ac.navro.proxy.common.data.vanilla.GameType;
+import ac.navro.proxy.network.packets.input.PacketEvent;
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.common.util.block.PlacementContext.*;
+import ac.navro.proxy.common.util.block.PlacementContext;
+import ac.navro.proxy.common.util.reach.CameraCandidates;
+import ac.navro.proxy.common.util.reach.PlacementCameraSnapshot;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-
+import org.cloudburstmc.protocol.bedrock.data.InputInteractionModel;
+import org.cloudburstmc.protocol.bedrock.data.InputMode;
+import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
+import org.cloudburstmc.protocol.bedrock.packet.*;
 
 @CheckInfo(name = "RotationPlace", requiresServerTick = true)
 public class RotationPlace extends PacketCheck {
@@ -99,7 +96,7 @@ public class RotationPlace extends PacketCheck {
     }
 
     private final PlacementContext context;
-    public RotationPlace(WirePlayerState player,PlacementContext context) { super(player);this.context=java.util.Objects.requireNonNull(context); }
+    public RotationPlace(PlayerState player,PlacementContext context) { super(player);this.context=java.util.Objects.requireNonNull(context); }
 
 
     @Override
@@ -230,7 +227,7 @@ public class RotationPlace extends PacketCheck {
 
 
 
-    static double cameraYOffset(WirePlayerState player, boolean sneaking) {
+    static double cameraYOffset(PlayerState player, boolean sneaking) {
         if (player.horizontalPoseApplied()) return .42D - 1.62D;
         return sneaking ? -.35D : 0D;
     }

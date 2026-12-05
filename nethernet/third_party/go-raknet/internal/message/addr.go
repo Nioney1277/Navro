@@ -7,7 +7,6 @@ import (
 
 type systemAddresses [20]netip.AddrPort
 
-
 func (addresses systemAddresses) sizeOf() int {
 	size := 0
 	for _, addr := range addresses {
@@ -15,7 +14,6 @@ func (addresses systemAddresses) sizeOf() int {
 	}
 	return size
 }
-
 
 func sizeofAddr(addr netip.AddrPort) int {
 	if addr.Addr().Is6() {

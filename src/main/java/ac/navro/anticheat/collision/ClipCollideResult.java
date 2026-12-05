@@ -3,7 +3,6 @@ package ac.navro.anticheat.collision;
 import ac.navro.anticheat.util.math.Direction;
 import ac.navro.anticheat.util.math.Vec3;
 
-
 final class ClipCollideResult {
     final float overlapDepth;
     final Vec3 movement;

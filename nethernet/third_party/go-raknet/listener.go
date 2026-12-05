@@ -15,42 +15,23 @@ import (
 	"github.com/sandertv/go-raknet/internal"
 )
 
-
 type UpstreamPacketListener interface {
 	ListenPacket(network, address string) (net.PacketConn, error)
 }
 
-
 type ListenConfig struct {
-
-
 	ProtocolVersions []byte
-
-
 
 	ErrorLog *slog.Logger
 
-
 	UpstreamPacketListener UpstreamPacketListener
-
-
-
-
-
 
 	DisableCookies bool
 
-
 	MaxMTU uint16
-
-
-
 
 	BlockDuration time.Duration
 }
-
-
-
 
 type Listener struct {
 	conf    ListenConfig
@@ -62,33 +43,18 @@ type Listener struct {
 
 	conn net.PacketConn
 
-
 	incoming chan *Conn
-
-
 
 	connections sync.Map
 
-
-
 	id int64
 
-
-
 	pongData atomic.Pointer[[]byte]
-
-
 
 	pongDataFunc atomic.Pointer[func(addr net.Addr) []byte]
 }
 
-
 var listenerID = rand.Int64()
-
-
-
-
-
 
 func (conf ListenConfig) Listen(address string) (*Listener, error) {
 	if conf.ErrorLog == nil {
@@ -127,19 +93,10 @@ func (conf ListenConfig) Listen(address string) (*Listener, error) {
 	return listener, nil
 }
 
-
-
-
-
-
 func Listen(address string) (*Listener, error) {
 	var lc ListenConfig
 	return lc.Listen(address)
 }
-
-
-
-
 
 func (listener *Listener) Accept() (net.Conn, error) {
 	conn, ok := <-listener.incoming
@@ -149,23 +106,17 @@ func (listener *Listener) Accept() (net.Conn, error) {
 	return conn, nil
 }
 
-
-
 func (listener *Listener) Addr() net.Addr {
 	return listener.conn.LocalAddr()
 }
-
 
 func (listener *Listener) Block(addr net.Addr) {
 	listener.sec.block(addr)
 }
 
-
 func (listener *Listener) BlockFor(addr net.Addr, duration time.Duration) {
 	listener.sec.blockFor(addr, duration)
 }
-
-
 
 func (listener *Listener) Close() error {
 	var err error
@@ -176,19 +127,12 @@ func (listener *Listener) Close() error {
 	return err
 }
 
-
-
-
-
 func (listener *Listener) PongData(data []byte) {
 	if len(data) > math.MaxInt16 {
 		panic(fmt.Sprintf("pong data: must be no longer than %v bytes, got %v", math.MaxInt16, len(data)))
 	}
 	listener.pongData.Store(&data)
 }
-
-
-
 
 func (listener *Listener) PongDataFunc(f func(addr net.Addr) []byte) {
 	if f == nil {
@@ -198,21 +142,15 @@ func (listener *Listener) PongDataFunc(f func(addr net.Addr) []byte) {
 	}
 }
 
-
-
 func (listener *Listener) ID() int64 {
 	return listener.id
 }
-
 
 func (listener *Listener) maxMTU() uint16 {
 	return clampMTU(listener.conf.MaxMTU, minMTUSize)
 }
 
-
-
 func (listener *Listener) listen() {
-
 
 	b := make([]byte, 1500)
 	for {
@@ -234,15 +172,12 @@ func (listener *Listener) listen() {
 	}
 }
 
-
 func addrToStr(addr net.Addr) string {
 	if addr != nil {
 		return addr.String()
 	}
 	return "unknown"
 }
-
-
 
 func (listener *Listener) handle(b []byte, addr net.Addr) error {
 	value, found := listener.connections.Load(resolve(addr))
@@ -263,8 +198,6 @@ func (listener *Listener) handle(b []byte, addr net.Addr) error {
 	}
 }
 
-
-
 type security struct {
 	conf ListenConfig
 	h    *listenerConnectionHandler
@@ -275,15 +208,11 @@ type security struct {
 	blocks map[[16]byte]time.Time
 }
 
-
 func newSecurity(conf ListenConfig, h *listenerConnectionHandler) *security {
 	h.cookieSalt.Store(rand.Uint64())
 	h.previousSalt.Store(rand.Uint64())
 	return &security{h: h, conf: conf, blocks: make(map[[16]byte]time.Time)}
 }
-
-
-
 
 func (s *security) tick(stop <-chan struct{}) {
 	ticker := time.NewTicker(time.Second)
@@ -305,11 +234,9 @@ func (s *security) tick(stop <-chan struct{}) {
 	}
 }
 
-
 func (s *security) block(addr net.Addr) {
 	s.blockFor(addr, s.conf.BlockDuration)
 }
-
 
 func (s *security) blockFor(addr net.Addr, duration time.Duration) {
 	if duration <= 0 {
@@ -326,8 +253,6 @@ func (s *security) blockFor(addr net.Addr, duration time.Duration) {
 
 	s.blocks[ip] = time.Now().Add(duration)
 }
-
-
 
 func (s *security) blocked(addr net.Addr) bool {
 	if s.blockCount.Load() == 0 {
@@ -351,9 +276,6 @@ func (s *security) blocked(addr net.Addr) bool {
 
 	return true
 }
-
-
-
 
 func (s *security) gcBlocks() {
 	if s.blockCount.Load() == 0 {

@@ -1,71 +1,75 @@
 package ac.navro.proxy;
 
+import ac.navro.proxy.service.config.NetworkConfig;
+import ac.navro.proxy.service.config.ProxyConfig;
+import ac.navro.proxy.network.ConnectionRoutingHandler;
+import ac.navro.proxy.network.NativeRakNetForwarder;
+import ac.navro.proxy.network.PacketRelay;
+import ac.navro.proxy.network.session.ProxySession;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.nio.NioDatagramChannel;
-import org.cloudburstmc.netty.channel.raknet.RakChannelFactory;
-import org.cloudburstmc.netty.channel.raknet.config.RakChannelOption;
-import org.cloudburstmc.netty.channel.raknet.config.RakServerCookieMode;
-import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
-import org.cloudburstmc.protocol.bedrock.netty.initializer.BedrockServerInitializer;
-
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
-
+import java.util.concurrent.TimeUnit;
+import org.cloudburstmc.netty.channel.raknet.RakChannelFactory;
+import org.cloudburstmc.netty.channel.raknet.config.RakChannelOption;
+import org.cloudburstmc.netty.channel.raknet.config.RakServerCookieMode;
+import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
+import org.cloudburstmc.protocol.bedrock.netty.initializer.BedrockServerInitializer;
 
 public final class NavroProxy {
-    private final ac.navro.proxy.alert.AlertManager alertManager;
-    private final ac.navro.proxy.permission.ProxyPermissions permissions =
-            new ac.navro.proxy.permission.ProxyPermissions(java.nio.file.Path.of("permissions.json"),System.out::println);
-    public ac.navro.proxy.permission.ProxyPermissions permissions(){return permissions;}
+    private final ac.navro.proxy.service.alert.AlertManager alertManager;
+    private final ac.navro.proxy.service.permission.ProxyPermissions permissions =
+            new ac.navro.proxy.service.permission.ProxyPermissions(java.nio.file.Path.of("permissions.json"),System.out::println);
+    public ac.navro.proxy.service.permission.ProxyPermissions permissions(){return permissions;}
     private final java.util.Map<java.util.UUID, java.util.function.Consumer<String>> onlineAlerts =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final ProxyConfig config;
     private final java.security.PrivateKey backendSigningKey;
-    private ac.navro.proxy.protocol.FloodgateForwarding floodgateForwarding;
-    private final ac.navro.proxy.command.CommandRuntime commands;
-    public ac.navro.proxy.command.CommandRuntime commands(){return commands;}
+    private ac.navro.proxy.network.protocol.FloodgateForwarding floodgateForwarding;
+    private final ac.navro.proxy.service.command.CommandRuntime commands;
+    public ac.navro.proxy.service.command.CommandRuntime commands(){return commands;}
     private final EventLoopGroup bossGroup = new NioEventLoopGroup(1);
     private final EventLoopGroup childGroup = new NioEventLoopGroup();
     private final EventLoopGroup backendGroup = new NioEventLoopGroup();
     private Channel serverChannel;
-    private ac.navro.proxy.protocol.BackendAdvertisement backendAdvertisement;
+    private ac.navro.proxy.network.protocol.BackendAdvertisement backendAdvertisement;
 
     public NavroProxy(ProxyConfig config) {
         this.config = config;
         try {
             this.backendSigningKey = config.pmmpNgBackendAuth()
-                    ? ac.navro.proxy.protocol.PrivateBackendLogin.loadProxySigningKey(config.backendSigningKey()) : null;
+                    ? ac.navro.proxy.network.protocol.PrivateBackendLogin.loadProxySigningKey(config.backendSigningKey()) : null;
         } catch (Exception error) {
             throw new IllegalArgumentException("Could not load the PMMP-NG backend signing key", error);
         }
-        commands=new ac.navro.proxy.command.CommandRuntime(ac.navro.proxy.config.ConfigLoader.DEFAULT_FILE,config.smoothSetback(),config.maxBalanceAdvantageMs());
+        commands=new ac.navro.proxy.service.command.CommandRuntime(ac.navro.proxy.service.config.ConfigLoader.DEFAULT_FILE,config.smoothSetback(),config.maxBalanceAdvantageMs());
         java.nio.file.Path subscriptions = java.nio.file.Path.of("alert-subscriptions.json");
         boolean firstRun = !java.nio.file.Files.exists(subscriptions);
-        alertManager = new ac.navro.proxy.alert.AlertManager(subscriptions, ()->commands.config().prefix(),
+        alertManager = new ac.navro.proxy.service.alert.AlertManager(subscriptions, ()->commands.config().prefix(),
                 System.out::println, () -> java.util.Map.copyOf(onlineAlerts));
 
-        if (firstRun) alertManager.setAlert(ac.navro.proxy.alert.AlertManager.CONSOLE_UUID, true);
+        if (firstRun) alertManager.setAlert(ac.navro.proxy.service.alert.AlertManager.CONSOLE_UUID, true);
     }
 
-    java.security.PrivateKey backendSigningKey() { return backendSigningKey; }
+    public java.security.PrivateKey backendSigningKey() { return backendSigningKey; }
 
-    public ac.navro.proxy.alert.AlertManager getAlertManager() { return alertManager; }
-    void registerAlertRecipient(java.util.UUID id, java.util.function.Consumer<String> recipient) {
+    public ac.navro.proxy.service.alert.AlertManager getAlertManager() { return alertManager; }
+    public void registerAlertRecipient(java.util.UUID id, java.util.function.Consumer<String> recipient) {
         onlineAlerts.put(id, recipient);
     }
-    void removeAlertRecipient(java.util.UUID id, java.util.function.Consumer<String> recipient) {
+    public void removeAlertRecipient(java.util.UUID id, java.util.function.Consumer<String> recipient) {
         onlineAlerts.remove(id, recipient);
     }
 
@@ -106,7 +110,7 @@ public final class NavroProxy {
             proxy.shutdown();
             throw error;
         }
-        ac.navro.proxy.command.ConsoleCommands.start(proxy.commands(),proxy.getAlertManager());
+        ac.navro.proxy.service.command.ConsoleCommands.start(proxy.commands(),proxy.getAlertManager());
         new CountDownLatch(1).await();
     }
 
@@ -220,7 +224,7 @@ public final class NavroProxy {
         return config;
     }
 
-    ac.navro.proxy.protocol.FloodgateForwarding floodgateForwarding() {
+    public ac.navro.proxy.network.protocol.FloodgateForwarding floodgateForwarding() {
         return floodgateForwarding;
     }
 
@@ -230,11 +234,11 @@ public final class NavroProxy {
 
     public void start() throws InterruptedException, java.io.IOException, java.security.GeneralSecurityException {
         if (config.floodgateForwardingKey() != null) {
-            floodgateForwarding = ac.navro.proxy.protocol.FloodgateForwarding.load(config.floodgateForwardingKey());
+            floodgateForwarding = ac.navro.proxy.network.protocol.FloodgateForwarding.load(config.floodgateForwardingKey());
         }
-        ac.navro.proxy.data.inventory.NativePredictionItems.initialize();
+        ac.navro.proxy.common.data.inventory.NativePredictionItems.initialize();
         long guid = ThreadLocalRandom.current().nextLong();
-        backendAdvertisement = new ac.navro.proxy.protocol.BackendAdvertisement(guid);
+        backendAdvertisement = new ac.navro.proxy.network.protocol.BackendAdvertisement(guid);
         BedrockServerInitializer initializer = new BedrockServerInitializer() {
             @Override
             protected void postInitChannel(Channel channel) {
@@ -244,13 +248,16 @@ public final class NavroProxy {
             @Override
             protected void preInitChannel(Channel channel) throws Exception {
 
-                channel.config().setOption(RakChannelOption.RAK_PROTOCOL_VERSION, 11);
+                Integer version = channel.config().getOption(RakChannelOption.RAK_PROTOCOL_VERSION);
+                if (version == null || version >= 11)
+                    channel.config().setOption(RakChannelOption.RAK_PROTOCOL_VERSION, 11);
                 super.preInitChannel(channel);
             }
             @Override
             public void initSession(BedrockServerSession session) {
                 log("accepted Bedrock session from " + session.getSocketAddress());
-                new ProxySession(NavroProxy.this, session);
+                new ProxySession(NavroProxy.this, session,
+                        ConnectionRoutingHandler.declaredProtocol(session.getPeer().getChannel()));
             }
         };
 
@@ -265,7 +272,7 @@ public final class NavroProxy {
                     @Override protected void initChannel(Channel channel) {
                         int raknetVersion = channel.config().getOption(RakChannelOption.RAK_PROTOCOL_VERSION);
                         channel.pipeline().addLast("navro-connection-routing", new ConnectionRoutingHandler(
-                                raknetVersion,
+                                raknetVersion, config.backendType(),
                                 selected -> selected.pipeline().addLast(initializer),
                                 (selected, declaration) -> NativeRakNetForwarder.install(
                                         selected, config, declaration.raknetVersion(), declaration.protocol())));
@@ -291,7 +298,7 @@ public final class NavroProxy {
         bossGroup.shutdownGracefully();
     }
 
-    void log(String message) {
+    public void log(String message) {
         System.out.println("[NavroProxy] " + message);
     }
 }

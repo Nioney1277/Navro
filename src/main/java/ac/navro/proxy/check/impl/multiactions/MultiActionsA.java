@@ -2,11 +2,11 @@ package ac.navro.proxy.check.impl.multiactions;
 
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.impl.InventoryCheck;
-import ac.navro.proxy.state.WirePlayerState;
+import ac.navro.proxy.player.PlayerState;
 
 @CheckInfo(name = "MultiActions", type = "A")
 public final class MultiActionsA extends InventoryCheck {
-    public MultiActionsA(WirePlayerState player) {
+    public MultiActionsA(PlayerState player) {
         super(player);
     }
 

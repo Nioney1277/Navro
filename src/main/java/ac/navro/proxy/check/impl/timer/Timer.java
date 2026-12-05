@@ -3,9 +3,8 @@ package ac.navro.proxy.check.impl.timer;
 import ac.navro.proxy.check.api.annotations.CheckInfo;
 import ac.navro.proxy.check.api.annotations.Experimental;
 import ac.navro.proxy.check.api.impl.PingBasedCheck;
-import ac.navro.proxy.state.WirePlayerState;
-import ac.navro.proxy.util.LatencyUtil;
-
+import ac.navro.proxy.player.PlayerState;
+import ac.navro.proxy.common.util.LatencyUtil;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -18,14 +17,14 @@ public class Timer extends PingBasedCheck {
     protected final Consumer<String> report;
     protected final LongSupplier wallClock;
 
-    public Timer(final WirePlayerState player) {
+    public Timer(final PlayerState player) {
         this(player, System::nanoTime, null);
     }
 
-    protected Timer(final WirePlayerState player, final LongSupplier clock, final Consumer<String> report) {
+    protected Timer(final PlayerState player, final LongSupplier clock, final Consumer<String> report) {
         this(player,clock,report,System::currentTimeMillis);
     }
-    protected Timer(final WirePlayerState player,final LongSupplier clock,final Consumer<String> report,LongSupplier wallClock) {
+    protected Timer(final PlayerState player,final LongSupplier clock,final Consumer<String> report,LongSupplier wallClock) {
         super(player);
         this.wallClock=wallClock;
         this.clock = clock;
@@ -42,6 +41,12 @@ public class Timer extends PingBasedCheck {
             budget.balance += distance;
             budget.loseBalance = Math.max(0, budget.loseBalance - distance);
         }
+    }
+
+    public void onSynchronizationWait() {
+        budget.resetBoar(clock.getAsLong());
+        budget.loseBalance = 0;
+        budget.beforeAuthInput = false;
     }
 
     public boolean isInvalid() {
@@ -140,6 +145,10 @@ public class Timer extends PingBasedCheck {
             final long lowerBound = lastMovementPlayerClock - driftNS - now;
             balance = Math.max(balance, lowerBound);
             return new NegativeAccounting(evaluated, flag);
+        }
+
+        void estimateNegativeActivity(final long estimatedNS, final long now) {
+            if (estimatedNS <= now) lastMovementPlayerClock = Math.max(lastMovementPlayerClock, estimatedNS);
         }
 
         void acknowledgeNegative(final long sentNS, final long now) {

@@ -7,9 +7,6 @@ import (
 	"syscall"
 )
 
-
-
-
 func isTransientUDPReadError(err error) bool {
 	if err == nil {
 		return false

@@ -4,17 +4,14 @@ import (
 	"time"
 )
 
-
 type datagramWindow struct {
 	lowest, highest uint24
 	queue           map[uint24]time.Time
 }
 
-
 func newDatagramWindow() *datagramWindow {
 	return &datagramWindow{queue: make(map[uint24]time.Time)}
 }
-
 
 func (win *datagramWindow) add(index uint24) bool {
 	if win.seen(index) {
@@ -25,7 +22,6 @@ func (win *datagramWindow) add(index uint24) bool {
 	return true
 }
 
-
 func (win *datagramWindow) seen(index uint24) bool {
 	if index < win.lowest {
 		return true
@@ -33,8 +29,6 @@ func (win *datagramWindow) seen(index uint24) bool {
 	_, ok := win.queue[index]
 	return ok
 }
-
-
 
 func (win *datagramWindow) shift() (n int) {
 	var index uint24
@@ -49,9 +43,6 @@ func (win *datagramWindow) shift() (n int) {
 	return n
 }
 
-
-
-
 func (win *datagramWindow) missing(since time.Duration) (indices []uint24) {
 	missing := false
 	for index := int(win.highest) - 1; index >= int(win.lowest); index-- {
@@ -59,7 +50,6 @@ func (win *datagramWindow) missing(since time.Duration) (indices []uint24) {
 		t, ok := win.queue[i]
 		if ok {
 			if time.Since(t) >= since {
-
 
 				missing = true
 			}
@@ -73,7 +63,6 @@ func (win *datagramWindow) missing(since time.Duration) (indices []uint24) {
 	win.shift()
 	return indices
 }
-
 
 func (win *datagramWindow) size() uint24 {
 	return win.highest - win.lowest

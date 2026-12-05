@@ -1,20 +1,18 @@
 package ac.navro.proxy.nethernet;
 
-import ac.navro.proxy.ConnectionProtocols;
-import ac.navro.proxy.protocol.*;
+import ac.navro.proxy.network.ConnectionProtocols;
+import ac.navro.proxy.network.protocol.*;
 import io.netty.buffer.*;
-import org.cloudburstmc.protocol.bedrock.codec.*;
-import org.cloudburstmc.protocol.bedrock.packet.*;
-import org.cloudburstmc.protocol.bedrock.util.EncryptionUtils;
-import org.cloudburstmc.protocol.common.util.VarInts;
-
 import java.io.*;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
 import java.util.zip.*;
-
+import org.cloudburstmc.protocol.bedrock.codec.*;
+import org.cloudburstmc.protocol.bedrock.packet.*;
+import org.cloudburstmc.protocol.bedrock.util.EncryptionUtils;
+import org.cloudburstmc.protocol.common.util.VarInts;
 
 final class ConnectionBatchSession implements AutoCloseable {
     enum Encoding { NONE, RAW, ZLIB, PREFIXED }
@@ -22,6 +20,10 @@ final class ConnectionBatchSession implements AutoCloseable {
     private static final int LIMIT = NetherNetBatchSession.MAX_BATCH;
     private final int protocol;
     private final BedrockCodec codec;
+    private final LoginChainValidator loginChainValidator = EncryptionUtils::validatePayload;
+    private long backendHandshakeDeadline;
+    private final List<byte[]> pendingBackendGame = new ArrayList<>();
+    private int pendingBackendGameBytes;
     private final BedrockCodecHelper helper;
     private final int scriptMessageId;
     private final PublicKey transportKey;
@@ -69,6 +71,7 @@ final class ConnectionBatchSession implements AutoCloseable {
 
     NetherNetBatchSession.Result process(boolean backend, byte[] bytes) throws Exception {
         if (closed) throw new IOException("Session closed");
+        checkHandshakeTimeouts();
         if (backend && backendCipher != null) bytes = backendCipher.decrypt(bytes);
         if (!backend && frontendCipher != null) bytes = frontendCipher.decrypt(bytes);
         Encoding destination = backend ? frontendEncoding : backendEncoding;
@@ -84,6 +87,8 @@ final class ConnectionBatchSession implements AutoCloseable {
                 ByteBuf frame = input.readSlice(length), original = frame.duplicate();
                 int header = VarInts.readUnsignedInt(frame), id = header & 1023;
                 if (header != id) throw new IOException("Subclients are not supported");
+                if(backend&&backendHandshakeDeadline!=0&&id!=3&&id!=5&&id!=143)
+                    throw new IOException("Backend game packet arrived before encryption completed");
                 boolean control = id == 1 || id == 3 || id == 4 || id == 143 || id == 193 || id == 5 || id == scriptMessageId;
                 if (!control) {
                     if (!authenticated) throw new IOException("Game packet before authenticated login");
@@ -94,7 +99,7 @@ final class ConnectionBatchSession implements AutoCloseable {
                     if (frame.isReadable()) throw new IOException("Trailing bytes in login/settings packet");
                     names.add(packet.getClass().getSimpleName());
                     counts.merge((backend ? "backend:" : "client:") + packet.getClass().getSimpleName(), 1L, Long::sum);
-                    if (ac.navro.proxy.backend.BackendStateSync.privatePacket(packet)) continue;
+                    if (ac.navro.proxy.network.backend.BackendStateSync.privatePacket(packet)) continue;
                     if (packet instanceof ScriptMessagePacket && !authenticated)
                         throw new IOException("Script message before authenticated login");
                     if (packet instanceof RequestNetworkSettingsPacket settings) {
@@ -115,18 +120,20 @@ final class ConnectionBatchSession implements AutoCloseable {
                             clients.add(packFrame(encodeFrame(handshake), frontendEncoding));
                             frontendCipher = new RakNetBackendEncryption.BatchCipher(
                                     EncryptionUtils.getSecretKey(keys.getPrivate(), verifiedLoginKey, salt), protocol >= 428);
-                        } else { VarInts.writeUnsignedInt(output, forwarded.length); output.writeBytes(forwarded); }
+                        } else { beginBackendHandshake();backends.add(packFrame(forwarded,backendEncoding)); }
                         continue;
                     } else if (packet instanceof ClientToServerHandshakePacket) {
                         if (backend || !raknetFrontend || deferredLogin == null || authenticated)
                             throw new IOException("Unexpected frontend encryption confirmation");
-                        authenticated = true; backends.add(packFrame(deferredLogin, backendEncoding)); deferredLogin = null;
+                        authenticated = true;beginBackendHandshake();backends.add(packFrame(deferredLogin, backendEncoding));deferredLogin = null;
                         continue;
                     } else if (packet instanceof ServerToClientHandshakePacket handshake) {
-                        if (!backend || raknetBackend == null || !authenticated || backendCipher != null)
+                        if (!backend || raknetBackend == null || !authenticated || backendCipher != null || backendHandshakeDeadline==0)
                             throw new IOException("Unexpected backend encryption handshake");
-                        backendCipher = raknetBackend.completeBatchHandshake(handshake.getJwt());
+                        backendCipher = raknetBackend.completeBatchHandshake(handshake.getJwt());backendHandshakeDeadline=0;
                         backends.add(backendCipher.encrypt(packFrame(encodeFrame(new ClientToServerHandshakePacket()), backendEncoding)));
+                        for(byte[] pending:pendingBackendGame)backends.add(backendCipher.encrypt(pending));
+                        pendingBackendGame.clear();pendingBackendGameBytes=0;
                         continue;
                     }
                     writeFrame(output, original);
@@ -134,6 +141,11 @@ final class ConnectionBatchSession implements AutoCloseable {
             }
             byte[] forwarded = output.isReadable() ? pack(ByteBufUtil.getBytes(output), destination) : null;
             if (forwarded != null && backend && frontendCipher != null) forwarded = frontendCipher.encrypt(forwarded);
+            if(forwarded!=null&&!backend&&raknetBackend!=null&&backendCipher==null&&backendHandshakeDeadline!=0) {
+                if(pendingBackendGame.size()>=128||forwarded.length>4*1024*1024-pendingBackendGameBytes)
+                    throw new IOException("Too much game data before backend encryption completed");
+                pendingBackendGame.add(forwarded);pendingBackendGameBytes+=forwarded.length;forwarded=null;
+            }
             if (forwarded != null && !backend && backendCipher != null) forwarded = backendCipher.encrypt(forwarded);
             return new NetherNetBatchSession.Result(forwarded, clients, backends, names, authenticated);
         } finally { input.release(); output.release(); }
@@ -143,7 +155,7 @@ final class ConnectionBatchSession implements AutoCloseable {
     private LoginPacket login(LoginPacket login) throws Exception {
         if (login.getAuthPayload() == null || login.getAuthPayload().getAuthType() == org.cloudburstmc.protocol.bedrock.data.auth.AuthType.GUEST)
             throw new IOException("Missing authenticated player login");
-        var chain = EncryptionUtils.validatePayload(login.getAuthPayload());
+        var chain = loginChainValidator.validate(login.getAuthPayload());
         var identity = LoginIdentity.fromVerifiedChain(chain);
         verifiedLoginKey = chain.identityClaims().parsedIdentityPublicKey();
         if (!raknetFrontend && (transportKey == null || !MessageDigest.isEqual(transportKey.getEncoded(), verifiedLoginKey.getEncoded())))
@@ -215,10 +227,18 @@ final class ConnectionBatchSession implements AutoCloseable {
         } finally { deflater.end(); }
     }
     NetherNetBatchSession.Result tick() throws IOException {
-        if (!authenticated && System.nanoTime() > deadline) throw new IOException("Player login timed out");
+        checkHandshakeTimeouts();
         return new NetherNetBatchSession.Result(null, List.of(), List.of(), List.of(), authenticated);
+    }
+    private void beginBackendHandshake() {
+        if(raknetBackend!=null)backendHandshakeDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+    }
+    private void checkHandshakeTimeouts() throws IOException {
+        long now=System.nanoTime();
+        if(!authenticated&&now>deadline)throw new IOException("Player login timed out");
+        if(backendHandshakeDeadline!=0&&now>backendHandshakeDeadline)throw new IOException("Backend encryption handshake timed out");
     }
     Map<String,Long> counts() { return Map.copyOf(counts); }
     boolean authenticated() { return authenticated; }
-    @Override public void close() { closed = true; deferredLogin = null; }
+    @Override public void close() { closed = true; deferredLogin = null;pendingBackendGame.clear();pendingBackendGameBytes=0;backendHandshakeDeadline=0; }
 }

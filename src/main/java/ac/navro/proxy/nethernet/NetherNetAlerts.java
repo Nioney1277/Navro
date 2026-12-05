@@ -1,21 +1,18 @@
 package ac.navro.proxy.nethernet;
 
-import ac.navro.proxy.alert.AlertManager;
-import ac.navro.proxy.permission.ProxyPermissions;
+import ac.navro.proxy.service.alert.AlertManager;
+import ac.navro.proxy.service.permission.ProxyPermissions;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
-
-
-
 final class NetherNetAlerts {
     private static final Map<UUID,Consumer<String>> ONLINE=new ConcurrentHashMap<>();
     static final ProxyPermissions PERMISSIONS=new ProxyPermissions(Path.of("permissions.json"),System.out::println);
-    private static volatile ac.navro.proxy.command.CommandRuntime commands;
-    static synchronized ac.navro.proxy.command.CommandRuntime commands() {
-        if(commands==null)commands=new ac.navro.proxy.command.CommandRuntime(ac.navro.proxy.config.ConfigLoader.DEFAULT_FILE,false,8500);
+    private static volatile ac.navro.proxy.service.command.CommandRuntime commands;
+    static synchronized ac.navro.proxy.service.command.CommandRuntime commands() {
+        if(commands==null)commands=new ac.navro.proxy.service.command.CommandRuntime(ac.navro.proxy.service.config.ConfigLoader.DEFAULT_FILE,false,8500);
         return commands;
     }
     static final AlertManager ALERTS=new AlertManager(Path.of("alert-subscriptions.json"),()->commands().config().prefix(),
@@ -23,7 +20,7 @@ final class NetherNetAlerts {
     static void register(UUID id,Consumer<String> recipient){ONLINE.put(id,recipient);}
     static void remove(UUID id,Consumer<String> recipient){ONLINE.remove(id,recipient);}
     static synchronized void configure(boolean smooth) {
-        if(commands==null)commands=new ac.navro.proxy.command.CommandRuntime(ac.navro.proxy.config.ConfigLoader.DEFAULT_FILE,smooth,8500);
+        if(commands==null)commands=new ac.navro.proxy.service.command.CommandRuntime(ac.navro.proxy.service.config.ConfigLoader.DEFAULT_FILE,smooth,8500);
         else commands.useStartupDefaults(smooth,8500);
     }
     private NetherNetAlerts(){ }

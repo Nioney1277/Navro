@@ -2,7 +2,6 @@ package ac.navro.anticheat.data.input;
 
 import ac.navro.anticheat.util.math.Vec3;
 
-
 public record InputPosition(float x, float y, float z, float yOffset) {
     private static final long FIRST_FINITE = 0x00800000L;
     private static final long LAST_FINITE = 0xff7fffffL;

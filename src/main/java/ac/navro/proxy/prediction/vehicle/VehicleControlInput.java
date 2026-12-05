@@ -1,11 +1,10 @@
 package ac.navro.proxy.prediction.vehicle;
 
 import ac.navro.anticheat.util.math.Vec3;
-import org.cloudburstmc.protocol.bedrock.data.InputMode;
 import org.cloudburstmc.protocol.bedrock.data.InputInteractionModel;
+import org.cloudburstmc.protocol.bedrock.data.InputMode;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
-
 
 public final class VehicleControlInput {
     private VehicleControlInput() { }

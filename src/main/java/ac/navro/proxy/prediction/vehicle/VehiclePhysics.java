@@ -3,18 +3,74 @@ package ac.navro.proxy.prediction.vehicle;
 import ac.navro.anticheat.util.MathUtil;
 import ac.navro.anticheat.util.math.Vec3;
 
-
 public final class VehiclePhysics {
     private VehiclePhysics() { }
 
+    public record BoatMotion(Vec3 velocity, float angularVelocity) { }
+    public record VerticalRange(float minimum, float maximum) { }
+    public record PaddleForces(float push, float angularVelocity, boolean active) { }
+
+
+    public static BoatMotion legacyBoatFloat(int protocol, Vec3 velocity, float angularVelocity,
+                                             float friction, float depth, float waveDisplacement) {
+        requireLegacyBoat(protocol);
+        float y = legacyBoatVertical(velocity.y, depth, waveDisplacement);
+        return new BoatMotion(new Vec3(velocity.x * friction, y, velocity.z * friction),
+                angularVelocity * friction);
+    }
+
+
+    public static VerticalRange legacyBoatVerticalBounds(int protocol, float velocity, float depth) {
+        requireLegacyBoat(protocol);
+        return new VerticalRange(legacyBoatVertical(velocity, depth, .07F),
+                legacyBoatVertical(velocity, depth, 0));
+    }
+
+    private static float legacyBoatVertical(float velocity, float depth, float waveDisplacement) {
+        float gravity = velocity + (-.04F);
+        if (depth == 0) return gravity * .98F;
+        float ceiling = ((depth + (-.1F)) - waveDisplacement) * .15F;
+
+        return Math.min(ceiling, gravity * .686F + .05F);
+    }
+
+
+    public static PaddleForces legacyBoatPaddleForces(int protocol, Vec3 velocity,
+                                                     float angularVelocity, float leftPower,
+                                                     float rightPower, float friction, int submergedTicks) {
+        requireLegacyBoat(protocol);
+        if (submergedTicks > 24) return new PaddleForces(0, angularVelocity, false);
+        float left = friction < 1 ? leftPower * .01375F : 0;
+        float right = friction < 1 ? rightPower * .01375F : 0;
+        float turn = left * 3 - right * 3;
+        float push = left + right;
+        if (velocity.z * velocity.z + velocity.x * velocity.x < .1F * .1F && turn != 0) {
+            turn *= 1.6F;
+            push *= friction;
+        }
+        return new PaddleForces(push, (angularVelocity + turn * 10) * friction, true);
+    }
+
+
+    public static Vec3 legacyBoatApplyControl(int protocol, Vec3 velocity, PaddleForces forces,
+                                             float friction, float headingSin, float headingCos) {
+        requireLegacyBoat(protocol);
+        if (!forces.active) return velocity.clone();
+        return new Vec3((velocity.x + forces.push * headingSin) * friction, velocity.y,
+                (velocity.z + forces.push * headingCos) * friction);
+    }
+
+    private static void requireLegacyBoat(int protocol) {
+        if (protocol != 291) throw new IllegalArgumentException("PE 1.7 boat primitives require protocol 291");
+    }
 
     public static final class Oar {
-        private int start = -1, previous = -1;
+        private int start, previous;
         private float power;
         public float power() { return power; }
         private void copy(Oar source) { start = source.start; previous = source.previous; power = source.power; }
         public void analog(int step, float input) {
-            if (input == 0) { start = -1; power = 0; return; }
+            if (input == 0) { power = 0; return; }
             if (step - start > 9) { start = step; power = input * 3; }
             else power = Math.copySign(Math.max(0, Math.abs(input * 3) - .1F), input);
         }
@@ -42,16 +98,7 @@ public final class VehiclePhysics {
         public Vec3 accelerate(Vec3 velocity, float yaw, float side, float forward,
                                boolean analog, boolean leftDown, boolean rightDown,
                                float friction, boolean airborne) {
-            if (analog) {
-                float thrust = (float) Math.sqrt(side * side + forward * forward);
-                if (forward < 0) { thrust *= -.15F; side = -side; }
-                left.analog(steps, thrust * (1 - Math.clamp(side, 0, 1)));
-                right.analog(steps, thrust * (1 + Math.clamp(side, -1, 0)));
-            } else {
-                left.digital(steps, leftDown);
-                right.digital(steps, rightDown);
-            }
-            steps++;
+            updatePaddles(side, forward, analog, leftDown, rightDown);
             float x = velocity.x * friction, z = velocity.z * friction;
             angularVelocity *= friction;
             if (submergedSteps <= 24) {
@@ -64,11 +111,26 @@ public final class VehiclePhysics {
                 x = (x + push * (float) Math.sin(angle)) * friction;
                 z = (z + push * (float) Math.cos(angle)) * friction;
             }
+            finishPaddles();
+            return new Vec3(x, velocity.y, z);
+        }
+        public void updatePaddles(float side, float forward, boolean analog, boolean leftDown, boolean rightDown) {
+            if (analog) {
+                float thrust = (float) Math.sqrt(side * side + forward * forward);
+                if (forward < 0) { thrust *= -.15F; side = -side; }
+                left.analog(steps, thrust * (1 - Math.clamp(side, 0, 1)));
+                right.analog(steps, thrust * (1 + Math.clamp(side, -1, 0)));
+            } else {
+                left.digital(steps, leftDown);
+                right.digital(steps, rightDown);
+            }
+            steps++;
+        }
+        public void finishPaddles() {
             if (submergedSteps <= 24) {
                 if (left.power == 0) left.start = -1;
                 if (right.power == 0) right.start = -1;
             }
-            return new Vec3(x, velocity.y, z);
         }
     }
 

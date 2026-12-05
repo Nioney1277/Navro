@@ -7,7 +7,6 @@ import (
 	"syscall"
 )
 
-
 const (
 	wsaeConnRefused = syscall.Errno(10061)
 	wsaeHostUnreach = syscall.Errno(10065)
@@ -15,9 +14,6 @@ const (
 	wsaeConnReset   = syscall.Errno(10054)
 	wsaeConnAborted = syscall.Errno(10053)
 )
-
-
-
 
 func isTransientUDPReadError(err error) bool {
 	if err == nil {

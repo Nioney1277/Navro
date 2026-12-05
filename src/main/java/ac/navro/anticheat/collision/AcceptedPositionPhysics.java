@@ -4,10 +4,6 @@ import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
 import java.util.List;
 
-
-
-
-
 public final class AcceptedPositionPhysics {
     private AcceptedPositionPhysics() { }
 

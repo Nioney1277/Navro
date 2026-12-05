@@ -1,10 +1,8 @@
 package ac.navro.proxy.player.data.tracker;
 
-import ac.navro.proxy.data.ItemUseTracker;
-
+import ac.navro.proxy.common.data.ItemUseTracker;
 import java.util.HashSet;
 import java.util.Set;
-
 
 public final class FlagTracker<I> {
     public interface Context<I> {

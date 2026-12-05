@@ -15,116 +15,51 @@ import (
 	"github.com/sandertv/go-raknet/internal/message"
 )
 
-
 type UpstreamDialer interface {
 	DialContext(ctx context.Context, network, address string) (net.Conn, error)
 }
-
-
-
-
-
-
 
 func Ping(address string) (response []byte, err error) {
 	var d Dialer
 	return d.Ping(address)
 }
 
-
-
-
-
-
-
 func PingTimeout(address string, timeout time.Duration) ([]byte, error) {
 	var d Dialer
 	return d.PingTimeout(address, timeout)
 }
-
-
-
-
-
-
-
 
 func PingContext(ctx context.Context, address string) (response []byte, err error) {
 	var d Dialer
 	return d.PingContext(ctx, address)
 }
 
-
-
-
-
-
-
 func Dial(address string) (*Conn, error) {
 	var d Dialer
 	return d.Dial(address)
 }
-
-
-
-
-
 
 func DialTimeout(address string, timeout time.Duration) (*Conn, error) {
 	var d Dialer
 	return d.DialTimeout(address, timeout)
 }
 
-
-
-
-
-
-
 func DialContext(ctx context.Context, address string) (*Conn, error) {
 	var d Dialer
 	return d.DialContext(ctx, address)
 }
 
-
-
 type Dialer struct {
-
 	ProtocolVersion byte
-
-
 
 	ErrorLog *slog.Logger
 
-
-
 	UpstreamDialer UpstreamDialer
-
-
-
-
-
-
 
 	MaxTransientErrors int
 
-
-
-
-
-
-
-
-
-
 	MaxMTU uint16
 }
-
-
-
-
-
-
 
 func (dialer Dialer) Ping(address string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
@@ -132,24 +67,11 @@ func (dialer Dialer) Ping(address string) ([]byte, error) {
 	return dialer.PingContext(ctx, address)
 }
 
-
-
-
-
-
-
 func (dialer Dialer) PingTimeout(address string, timeout time.Duration) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	return dialer.PingContext(ctx, address)
 }
-
-
-
-
-
-
-
 
 func (dialer Dialer) PingContext(ctx context.Context, address string) (response []byte, err error) {
 	conn, err := dialer.dial(ctx, address)
@@ -178,12 +100,9 @@ func (dialer Dialer) PingContext(ctx context.Context, address string) (response 
 	return pong.Data, nil
 }
 
-
 func (dialer Dialer) error(op string, err error) *net.OpError {
 	return &net.OpError{Op: op, Net: "raknet", Source: nil, Addr: nil, Err: err}
 }
-
-
 
 func (dialer Dialer) dial(ctx context.Context, address string) (net.Conn, error) {
 	dial := (&net.Dialer{}).DialContext
@@ -200,14 +119,7 @@ func (dialer Dialer) dial(ctx context.Context, address string) (net.Conn, error)
 	return conn, nil
 }
 
-
-
 var dialerID = -rand.Int64()
-
-
-
-
-
 
 func (dialer Dialer) Dial(address string) (*Conn, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
@@ -215,22 +127,11 @@ func (dialer Dialer) Dial(address string) (*Conn, error) {
 	return dialer.DialContext(ctx, address)
 }
 
-
-
-
-
-
 func (dialer Dialer) DialTimeout(address string, timeout time.Duration) (*Conn, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	return dialer.DialContext(ctx, address)
 }
-
-
-
-
-
-
 
 func (dialer Dialer) DialContext(ctx context.Context, address string) (*Conn, error) {
 	selectedProtocol := dialer.ProtocolVersion
@@ -271,8 +172,6 @@ func (dialer Dialer) DialContext(ctx context.Context, address string) (*Conn, er
 	return dialer.connect(ctx, cs)
 }
 
-
-
 func (dialer Dialer) connect(ctx context.Context, state *connState) (*Conn, error) {
 	conn := newConn(internal.ConnToPacketConn(state.conn), state.raddr, state.mtu, dialerConnectionHandler{l: dialer.ErrorLog})
 	if err := conn.send((&message.ConnectionRequest{ClientGUID: state.id, RequestTime: timestamp()})); err != nil {
@@ -292,10 +191,7 @@ func (dialer Dialer) connect(ctx context.Context, state *connState) (*Conn, erro
 	}
 }
 
-
-
 func (dialer Dialer) clientListen(rakConn *Conn, conn net.Conn) {
-
 
 	b := make([]byte, maxMTUSize)
 	for {
@@ -308,13 +204,10 @@ func (dialer Dialer) clientListen(rakConn *Conn, conn net.Conn) {
 				return
 			}
 
-
 			dialer.ErrorLog.Error("handle packet: " + err.Error())
 		}
 	}
 }
-
-
 
 type connState struct {
 	protocol byte
@@ -322,11 +215,7 @@ type connState struct {
 	raddr    net.Addr
 	id       int64
 
-
-
 	mtu uint16
-
-
 
 	maxMTU uint16
 
@@ -341,12 +230,7 @@ type connState struct {
 
 const minSupportedMTU = 576
 
-
 var mtuSizes = []uint16{maxMTUSize, 1200, minSupportedMTU}
-
-
-
-
 
 func mtuSizesFor(maxMTU uint16) []uint16 {
 	maxMTU = clampMTU(maxMTU, minSupportedMTU)
@@ -362,9 +246,6 @@ func mtuSizesFor(maxMTU uint16) []uint16 {
 	return out
 }
 
-
-
-
 func (state *connState) discoverMTU(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -373,7 +254,6 @@ func (state *connState) discoverMTU(ctx context.Context) error {
 
 	b := make([]byte, maxMTUSize)
 	for {
-
 
 		n, err := state.conn.Read(b)
 		if err != nil {
@@ -396,9 +276,6 @@ func (state *connState) discoverMTU(ctx context.Context) error {
 			state.serverSecurity, state.cookie = response.ServerHasSecurity, response.Cookie
 			if response.ServerGUID == 0 || response.MTU < 400 || response.MTU > 1500 {
 
-
-
-
 				state.openConnectionRequest2(response.MTU)
 				continue
 			}
@@ -413,8 +290,6 @@ func (state *connState) discoverMTU(ctx context.Context) error {
 		}
 	}
 }
-
-
 
 func (state *connState) request1(ctx context.Context, sizes []uint16) {
 	state.ticker.Reset(time.Second / 2)
@@ -431,8 +306,6 @@ func (state *connState) request1(ctx context.Context, sizes []uint16) {
 	}
 }
 
-
-
 func (state *connState) openConnection(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -441,7 +314,6 @@ func (state *connState) openConnection(ctx context.Context) error {
 
 	b := make([]byte, maxMTUSize)
 	for {
-
 
 		n, err := state.conn.Read(b)
 		if err != nil {
@@ -467,7 +339,6 @@ func (state *connState) openConnection(ctx context.Context) error {
 	}
 }
 
-
 func (state *connState) request2(ctx context.Context, mtu uint16) {
 	state.ticker.Reset(time.Second / 2)
 	for {
@@ -481,14 +352,10 @@ func (state *connState) request2(ctx context.Context, mtu uint16) {
 	}
 }
 
-
-
 func (state *connState) openConnectionRequest1(mtu uint16) {
 	data, _ := (&message.OpenConnectionRequest1{ClientProtocol: state.protocol, MTU: mtu}).MarshalBinary()
 	_, _ = state.conn.Write(data)
 }
-
-
 
 func (state *connState) openConnectionRequest2(mtu uint16) {
 	data, _ := (&message.OpenConnectionRequest2{
@@ -500,7 +367,6 @@ func (state *connState) openConnectionRequest2(mtu uint16) {
 	}).MarshalBinary()
 	_, _ = state.conn.Write(data)
 }
-
 
 func (state *connState) close() {
 	_ = state.conn.Close()
