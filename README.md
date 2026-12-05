@@ -89,7 +89,6 @@ Distribution ZIPs are written to `build/distributions/`.
 
 - [Nioney1277](https://github.com/Nioney1277)
 - [GLOBEsg](https://github.com/globesg)
-- [GhostNgEnd](https://github.com/GhostNgEnd)
 - [huangyxHUTAO](https://github.com/huangyxHUTAO)
 - [Theu5er](https://github.com/Theu5er)
 
