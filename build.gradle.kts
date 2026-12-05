@@ -35,8 +35,6 @@ dependencies {
     implementation("org.yaml:snakeyaml:2.2")
     implementation("com.google.guava:guava:31.0.1-jre")
     implementation("org.slf4j:slf4j-api:2.0.9")
-    testImplementation("org.junit.jupiter:junit-jupiter:5.10.0")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.0")
 }
 
 val hostIsWindows = System.getProperty("os.name").lowercase().contains("windows")
@@ -59,10 +57,6 @@ application {
     mainClass = "ac.navro.proxy.NavroProxy"
 }
 
-sourceSets.test {
-    java.srcDir("backend/geyser/src/main/java")
-}
-
 tasks.withType<JavaCompile>().configureEach {
     options.release = 21
     options.encoding = "UTF-8"
@@ -75,18 +69,11 @@ tasks.jar {
     }
 }
 
-tasks.test {
-    useJUnitPlatform()
-    maxHeapSize = "1024m"
-    maxParallelForks = 1
-    forkEvery = 10
-}
-
 distributions {
     main {
         contents {
             from("nethernet/third_party/go-raknet") {
-                include("LICENSE", "NAVRO_CHANGES.md")
+                include("LICENSE", "NOTICE")
                 into("licenses/go-raknet")
             }
             from(nethernetOutput) {

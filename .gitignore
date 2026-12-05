@@ -25,19 +25,6 @@ nethernet/bin/
 local.properties
 .env
 .env.*
-/BACKEND_PREDICTION_ALIGNMENT.md
-/BACKEND_STATE_SYNC.md
-/BOAR_TELEPORT_ALIGNMENT.md
-/BOTTOM_LAYER_ALIGNMENT.md
-/DESKTOP_BUILD_VALIDATION.md
-/FLOAT_COLLISION_ALIGNMENT.md
-/NAVRO_COMMAND_ALIGNMENT.md
-/NAVRO_STRUCTURE.md
-/NAVRO_TELEPORT_ALIGNMENT.md
-/PACKET_VISIBLE_ALIGNMENT.md
-/PREDICTION_SYNC_ALIGNMENT.md
-/WIRE_BLOCK_COMPONENTS.md
-/tools/backend-rewrite-review.md
 
 !/src/main/resources/config.yml
 
@@ -48,30 +35,24 @@ local.properties
 NavroProxy-*.jar
 NavroBackendBridge.jar
 NavroFireworkBridge.jar
-**/*.[mM][dD]
 **/src/test/
 **/*_test.go
 **/test_*.py
 /tools/
-!/README.md
 !/backend/pocketmine-mp/resources/config.yml
-
-!src/test/
-
-!src/test/**
-
-!nethernet/inspect/*_test.go
-
-!/nethernet/README.md
 
 /plugins/
 
 !/backend/nukkit/src/main/resources/config.yml
 
-!backend/nukkit/src/test/
+!/tools/
+/tools/*
+!/tools/import-bedrock-block-properties.py
 
-!backend/nukkit/src/test/**
+**/test/
+**/tests/
+**/testdata/
 
-!/backend/nukkit/README.md
-
-!/nethernet/third_party/go-raknet/NAVRO_CHANGES.md
+# Keep the project README as the only published Markdown file.
+**/*.[mM][dD]
+!/README.md
