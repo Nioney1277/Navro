@@ -36,9 +36,7 @@ public final class NavroFireworkBridge extends PluginBase implements Listener {
 
     @Override public void onEnable() {
         saveDefaultConfig();
-        trustedProxies=new HashSet<>(getConfig().getStringList("trusted-proxy-addresses"));
-        consoleAlerts=getConfig().getBoolean("console-alerts",true);
-        staffChatAlerts=getConfig().getBoolean("staff-chat-alerts",true);
+        loadAlertSettings(getConfig());
         mutedPlayers=new Config(new File(getDataFolder(),"muted-alerts.json"),Config.JSON);
         ((Command)getCommand("navro")).setCommandParameters(Map.of("default", new cn.nukkit.command.data.CommandParameter[]{
                 cn.nukkit.command.data.CommandParameter.newEnum("subcommand",true,new String[]{"alert","reload","debug","debug2","proxyping"}),
@@ -50,7 +48,6 @@ public final class NavroFireworkBridge extends PluginBase implements Listener {
         if(getConfig().getSection("private-nethernet").getBoolean("enabled",false)) {
             try {
                 privateNetherNet=PrivateNetherNet.start(this);
-                getLogger().info("PRIVATE_NETHERNET_READY RSA authenticated proxy listener");
             } catch(Exception | LinkageError error) {
                 getLogger().error("Private NetherNet could not start",error);
             }
@@ -59,15 +56,16 @@ public final class NavroFireworkBridge extends PluginBase implements Listener {
             try {
                 privateRakNet=PrivateRakNetInterface.start(this);
                 getServer().getNetwork().registerInterface(privateRakNet);
-                getLogger().info("PRIVATE_RAKNET_READY RSA authenticated proxy listener on " +
-                        getConfig().getSection("private-raknet").getString("bind-address", "127.0.0.1") + ":" +
-                        getConfig().getSection("private-raknet").getInt("port", 19134));
             } catch(Exception | LinkageError error) {
                 throw new IllegalStateException("Private RakNet could not start", error);
             }
         }
-        getLogger().info("NATIVE_STATE_SYNC_READY negotiated server tick and post-event inventory supplements");
-        getLogger().info("FIREWORK_BRIDGE_READY standard GLIDE_BOOST; only direct native rocket motion is filtered");
+    }
+
+    private void loadAlertSettings(Config config) {
+        trustedProxies=new HashSet<>(config.getStringList("trusted-proxy-addresses"));
+        consoleAlerts=config.getBoolean("console-alerts",true);
+        staffChatAlerts=config.getBoolean("staff-chat-alerts",true);
     }
 
     public boolean trusts(Player player) {
@@ -95,14 +93,27 @@ public final class NavroFireworkBridge extends PluginBase implements Listener {
 
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
         if(!command.getName().equals("navro"))return false;
+        String action=args.length==0?"":args[0].toLowerCase(Locale.ROOT);
         if(!(sender instanceof Player player)) {
+            if(action.equals("reload")&&args.length==1) {
+                if(!sender.hasPermission("navrobridge.reload")) {
+                    sender.sendMessage("You do not have permission to reload Navro bridge settings.");return true;
+                }
+                try {
+                    reloadConfig();
+                    loadAlertSettings(getConfig());
+                    sender.sendMessage("Reloaded Navro bridge alert and trusted proxy settings.");
+                } catch(Exception error) {
+                    sender.sendMessage("Could not reload Navro bridge settings: "+error.getMessage());
+                }
+                return true;
+            }
             sender.sendMessage("Run /navro in game through NavroProxy.");return true;
         }
         if(!stateSync.bridgeCommands(player)) {
             player.sendMessage("This connection uses proxy commands or has no active Navro command bridge.");return true;
         }
         if(args.length==0) {player.sendMessage("/navro alert | reload | debug <player> | debug2 [player] | proxyping [player]");return true;}
-        String action=args[0].toLowerCase(Locale.ROOT);
         if(Set.of("debug","debug2","reload","proxyping").contains(action)) {
             if(!player.hasPermission(action.equals("reload")?"navrobridge.reload":action.equals("proxyping")?"navrobridge.proxyping":"navrobridge.debug")) {
                 player.sendMessage("You do not have permission to use this command.");return true;

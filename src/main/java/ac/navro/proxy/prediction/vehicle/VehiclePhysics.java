@@ -136,9 +136,18 @@ public final class VehiclePhysics {
 
     public static float boatVertical(float velocity, boolean buoyant, boolean gravity,
                                      boolean floating, boolean submerged, float originY, float baseBuoyancy) {
+        return boatVertical(velocity, buoyant, gravity, BoatParameters.Movement.NONE,
+                floating, submerged, originY, baseBuoyancy);
+    }
+
+    public static float boatVertical(float velocity, boolean buoyant, boolean gravity,
+                                     BoatParameters.Movement movement, boolean floating, boolean submerged,
+                                     float originY, float baseBuoyancy) {
         if (!buoyant) return velocity;
         float y = gravity ? (velocity - .04F) * .98F : velocity;
-        if (floating || submerged) {
+
+
+        if (submerged || floating && movement == BoatParameters.Movement.NONE) {
             float fraction = originY - (float) Math.floor(originY);
             float depth = submerged ? 1 : Math.clamp((baseBuoyancy - fraction) * .9F + .1F, 0, 1);
             if (depth != 0) y = Math.min((depth - .1F) * .15F, y * .7F + .05F);

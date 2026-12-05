@@ -210,7 +210,8 @@ public final class AuthInputPackets {
         player.insideUnloadedChunk=!player.compensatedWorld.isChunkLoadedAt(player.position.x,player.position.z);
         if(player.insideUnloadedChunk){
             if(session.player().worldDiagnostics()!=null)session.player().worldDiagnostics().terrainWait(player);
-            session.teleports().teleport(session.teleports().getLastKnowValid());
+            if (session.player().movementPredictionEnabled())
+                session.teleports().teleport(session.teleports().getLastKnowValid());
         }
         if(session.teleports().isTeleporting() || session.player().inLoadingScreen)return;
 
@@ -299,6 +300,10 @@ public final class AuthInputPackets {
         }else if(canAcceptClientMovement && session.player().hasClientVelocity()
                 && player.velocity.distanceTo(player.unvalidatedTickEnd)<player.maxOffset){
             player.velocity=player.unvalidatedTickEnd.clone();session.player().setVelocity(player.velocity);
+        }
+        if (!session.player().movementPredictionEnabled() && canAcceptClientMovement) {
+            session.player().rebasePosition(session.player().inputPositionTarget(), false);
+            if (session.player().hasClientVelocity()) session.player().setVelocity(player.unvalidatedTickEnd.clone());
         }
         LegacyAuthInputPackets.correctInputData(session.player(), input);
         if(!acceptedHistoricalCollision && !player.entityTolerance.collided() && offset<player.maxOffset && canAcceptClientMovement)

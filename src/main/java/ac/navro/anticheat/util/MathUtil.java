@@ -16,6 +16,35 @@ public final class MathUtil {
     public static Vec3 signAll(Vec3 v) { return new Vec3(sign(v.x),sign(v.y),sign(v.z)); }
     public static int sign(double value) { if(!Double.isFinite(value)) return 0; return value==0?0:value>0?1:-1; }
     public static float wrapDegrees(float f) { float g=f%360F; if(g>=180F)g-=360F; if(g<-180F)g+=360F; return g; }
+    public static double gcd(double a, double b, double tolerance, double minimumDivisor) {
+        a = Math.abs(a);
+        b = Math.abs(b);
+        if (!Double.isFinite(a) || !Double.isFinite(b) || a <= tolerance || b <= tolerance) return 0;
+        if (a < b) { double swap = a; a = b; b = swap; }
+        for (int i = 0; i < 32; i++) {
+            double quotient = Math.rint(a / b);
+            double remainder = Math.abs(a - quotient * b);
+            if (remainder <= tolerance * (1 + quotient)) return b;
+            a = b;
+            b = remainder;
+            if (b < minimumDivisor) return 0;
+        }
+        return 0;
+    }
+
+    public static float bedrockMouseTurn(int counts, float sensitivity, int divisor, boolean reciprocal) {
+        if (!Float.isFinite(sensitivity) || sensitivity < 0 || divisor <= 0)
+            throw new IllegalArgumentException("Invalid mouse formula parameters");
+        float converted = (float) Math.pow(sensitivity * 1.1F, 0.6125F) * 0.81F;
+        float base = converted * 0.6F + 0.15F;
+        float gain = base * base;
+        gain = gain * base;
+        gain = gain * 9600F;
+        float normalized = reciprocal ? counts * (1F / divisor) : (float) counts / divisor;
+        float scaled = normalized * gain;
+        return scaled * 0.3F;
+    }
+
     public static boolean equal(double a,double b) { return Math.abs(b-a)<1.0E-7D; }
     public static float lerp(float d,float start,float end){return start+d*(end-start);} public static double lerp(double d,double start,double end){return start+d*(end-start);}
     public static float square(float v){return v*v;}

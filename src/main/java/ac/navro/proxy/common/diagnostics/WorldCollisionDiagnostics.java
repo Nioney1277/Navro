@@ -143,7 +143,7 @@ public final class WorldCollisionDiagnostics {
                 "clientDelta",vec(sample.unvalidatedTickEnd),"onGround",sample.onGround,"verticalCollision",sample.verticalCollision,
                 "loading",player.inLoadingScreen,"sinceLoading",sample.sinceLoadingScreen,"blockResync",sample.tickSinceBlockResync,
                 "worldMinY",world.getMinY(),"worldMaxY",world.getHeightY(),"airNetworkId",world.airNetworkId(),"insideUnloaded",sample.insideUnloadedChunk,"candidate",sample.bestPossibility==null?null:sample.bestPossibility.getType().toString(),
-                "disabledChecks",sample.disabledChecks.toString(),"input",sample.inputData.toString(),"encoderAttached",player.getEntityBatchEncoder()!=null);
+                "input",sample.inputData.toString(),"encoderAttached",player.getEntityBatchEncoder()!=null);
         var pending=new ArrayList<Object>();int count=0;for(var ack:player.getLatencyUtil().sentQueue()){
             if(count++==12)break;pending.add(fields("id",ack.id(),"ours",ack.ours(),"ageMs",System.currentTimeMillis()-ack.ms()));
         }

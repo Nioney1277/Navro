@@ -15,6 +15,7 @@ import ac.navro.proxy.prediction.physics.GroundAirPhysics;
 import ac.navro.proxy.network.session.SessionState;
 import java.util.ArrayList;
 import java.util.HashMap;
+import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
@@ -204,6 +205,7 @@ public final class VehiclePrediction {
                             "inputTick", wire.tick(), "vehicle", entity.runtimeId(), "entities", historical.boxes().keySet(),
                             "offset", historical.offset(), "position", position.toVector3f(), "velocity", velocity.toVector3f()));
         }
+        if (entity.boat()) breakBoatLilyPads(box(entity, position));
         boolean synchronizing = valid && mountSynchronizationPending;
         Vec3 travel = position.subtract(before.position);
 
@@ -214,6 +216,7 @@ public final class VehiclePrediction {
         float rotationOffset = valid ? Math.abs(MathUtil.wrapDegrees(packet.getVehicleRotation().getY() - yaw)) : Float.POSITIVE_INFINITY;
 
         float tolerance = session.authInputPackets().context().maxOffset;
+        boolean enabled = wire.checkEnabled(ac.navro.proxy.check.impl.prediction.VehicleOffset.class);
         boolean accepted = valid && raw <= tolerance;
         status = synchronizing ? "mount_sync" : accepted ? "predicted" : valid ? "offset" : "invalid_vehicle_input";
         resolve(step.moved, step.horizontal, step.vertical);
@@ -221,7 +224,7 @@ public final class VehiclePrediction {
         context.begin(); context.beforeCollision = step.submitted; context.afterCollision = step.moved;
         context.lastTickFinalVelocity = velocity.clone();
         context.predictionResult = new PredictionData(step.submitted, step.moved, velocity.clone());
-        if(valid&&!accepted&&!synchronizing&&!session.teleports().hasPendingCorrection()) {
+        if(enabled&&valid&&!accepted&&!synchronizing&&!session.teleports().hasPendingCorrection()) {
             var check=(ac.navro.proxy.check.impl.prediction.VehicleOffset)wire.getCheckHolder()
                     .get(ac.navro.proxy.check.impl.prediction.VehicleOffset.class);
             if(check!=null)check.check(raw,step.moved,wire.unvalidatedPosition().subtract(before.position));
@@ -236,10 +239,10 @@ public final class VehiclePrediction {
                                 "vehicle", entity.runtimeId(), "sourceFrame", wire.simulationFrame(),
                                 "position", position.toString(), "velocity", velocity.toString()));
             }
-        } else if (!accepted) session.correctVehicle(position, velocity, yaw, grounded, actor.boat() ? boat.angularVelocity : null);
+        } else if (enabled&&!accepted) session.correctVehicle(position, velocity, yaw, grounded, actor.boat() ? boat.angularVelocity : null);
         publishDebug(packet, entity, before.position, step.moved, raw);
         var reportedRotation = packet.getVehicleRotation();
-        packet.setVehicleRotation(Vector2f.from(0, yaw));
+        if(enabled)packet.setVehicleRotation(Vector2f.from(0, yaw));
         wire.completePredictionInput();
         session.teleports().finishCorrectionCooldown();
         var trace = wire.worldDiagnostics();
@@ -345,10 +348,12 @@ public final class VehiclePrediction {
         boolean climbing = environment.climbing(position), scaffolding = environment.scaffolding(bounds);
         float horseFriction = frictionForHorse(bounds, medium, grounded);
         Vec3 submitted;
+        boolean boatInWater = false;
         float friction = environment.friction(environment.block(position.down(.1F)));
         float step = entity.boat() ? Math.max(0, entity.attribute("minecraft:step_height", 0)) : 0;
         if (entity.boat()) {
             var surface = boatSurface(position, parameters);
+            boatInWater = surface.floating || surface.submerged;
             if (surface.submerged) boat.submergedSteps++;
             else if (surface.floating && !entity.flag(EntityFlag.OUT_OF_CONTROL)) boat.submergedSteps = 0;
             boolean analog = drive.analog;
@@ -403,11 +408,18 @@ public final class VehiclePrediction {
         position = moved.aabb.feetCenter();
         Vec3 clipped = new Vec3(submitted.x == moved.movement.x ? submitted.x : 0,
                 vertical ? 0 : submitted.y, submitted.z == moved.movement.z ? submitted.z : 0);
+        if (slowed) {
+            clipped = Vec3.ZERO.clone();
+            slowdown = null;
+        }
         if (entity.boat()) {
+            var inside = insideBoatBlocks(box(entity, position), clipped, boatInWater);
+            clipped = inside.velocity;
+            slowdown = mergeSlowdown(slowdown, inside.slowdown);
             var surface = boatSurface(position, parameters);
-            float y = VehiclePhysics.boatVertical(clipped.y, parameters.buoyant(), parameters.gravity(),
+            float y = VehiclePhysics.boatVertical(clipped.y, parameters.buoyant(), parameters.gravity(), parameters.movement(),
                     surface.floating, surface.submerged, position.y + entity.getYOffset(), parameters.base());
-            velocity = environment.honey(new Vec3(clipped.x, bubbleColumnY(y, box(entity, position)), clipped.z), box(entity, position));
+            velocity = new Vec3(clipped.x, y, clipped.z);
         } else {
             if (slowed) clipped = Vec3.ZERO.clone();
             var support = environment.support(box(entity, position));
@@ -450,9 +462,59 @@ public final class VehiclePrediction {
             velocity=environment.honey(new Vec3(velocity.x,bubbleColumnY(velocity.y,box(entity,position)),velocity.z),box(entity,position));
             if(slowed)velocity=new Vec3(0,velocity.y,0);
         }
-        slowdown = entity.boat() ? null : environment.slowdown(box(entity,position),entity.effectLevel(31,drive.simulationFrame)>0);
+        if (!entity.boat()) slowdown = environment.slowdown(box(entity,position),entity.effectLevel(31,drive.simulationFrame)>0);
 
         return new Step(submitted, moved.movement, horizontal, vertical);
+    }
+
+    private record BoatInside(Vec3 velocity, Vec3 slowdown) { }
+
+
+    private BoatInside insideBoatBlocks(Box body, Vec3 input, boolean inWater) {
+        final float grow = .5F;
+        int minX = (int) Math.floor(body.minX - grow + .001F), maxX = (int) Math.floor(body.maxX + grow - .001F);
+        int minY = (int) Math.floor(body.minY - grow + .001F), maxY = (int) Math.floor(body.maxY + grow - .001F);
+        int minZ = (int) Math.floor(body.minZ - grow + .001F), maxZ = (int) Math.floor(body.maxZ + grow - .001F);
+        float x = input.x, y = input.y, z = input.z;
+        int honey = 0, lily = 0;
+        Vec3 nextSlowdown = null;
+        for (int bx = minX; bx <= maxX; bx++) for (int by = minY; by <= maxY; by++) for (int bz = minZ; bz <= maxZ; bz++) {
+            var state = environment.block(bx, by, bz, 0);
+            if (state == null) continue;
+            if (state.is("minecraft:bubble_column")) {
+                var above = environment.block(bx, by + 1, bz, 0);
+                if (above != null && !above.is("minecraft:air"))
+                    y = VehiclePhysics.bubbleColumnY(y, state.booleanProperty("drag_down", false));
+            } else if (state.is("minecraft:web") || state.is("minecraft:cobweb")) {
+                nextSlowdown = mergeSlowdown(nextSlowdown, new Vec3(.25F, .05F, .25F));
+            } else if (state.is("minecraft:powder_snow")) {
+                nextSlowdown = mergeSlowdown(nextSlowdown, new Vec3(.9F, 1.5F, .9F));
+            } else if (state.is("minecraft:honey_block")) honey++;
+            else if (state.is("minecraft:waterlily") || state.is("minecraft:lily_pad")) lily++;
+        }
+        if (!inWater) for (int i = 0; i < honey; i++) {
+            x *= .4F; y = Math.max(y, -.12F); z *= .4F;
+        }
+        for (int i = 0; i < lily; i++) { x *= .5F; y *= .5F; z *= .5F; }
+        return new BoatInside(new Vec3(x, y, z), nextSlowdown);
+    }
+
+    private static Vec3 mergeSlowdown(Vec3 current, Vec3 next) {
+        if (next == null) return current;
+        return current == null ? next : new Vec3(Math.min(current.x, next.x), Math.min(current.y, next.y), Math.min(current.z, next.z));
+    }
+
+
+    private void breakBoatLilyPads(Box body) {
+        final float grow = .5F;
+        int minX = (int) Math.floor(body.minX - grow + .001F), maxX = (int) Math.floor(body.maxX + grow - .001F);
+        int minY = (int) Math.floor(body.minY - grow + .001F), maxY = (int) Math.floor(body.maxY + grow - .001F);
+        int minZ = (int) Math.floor(body.minZ - grow + .001F), maxZ = (int) Math.floor(body.maxZ + grow - .001F);
+        for (int x = minX; x <= maxX; x++) for (int y = minY; y <= maxY; y++) for (int z = minZ; z <= maxZ; z++) {
+            var state = environment.block(x, y, z, 0);
+            if (state != null && (state.is("minecraft:waterlily") || state.is("minecraft:lily_pad")))
+                session.world().predictBlockBreak(Vector3i.from(x, y, z));
+        }
     }
 
     private void bind(EntityCache entity) {

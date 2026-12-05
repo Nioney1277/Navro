@@ -7,9 +7,12 @@ import ac.navro.proxy.prediction.compensated.cache.entity.state.CachedEntityStat
 import ac.navro.proxy.player.PacketVector3;
 import ac.navro.proxy.player.PlayerState;
 import ac.navro.proxy.common.util.EntityMetadataUtil;
+import com.google.gson.JsonParser;
 import java.util.ArrayDeque;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.cloudburstmc.protocol.bedrock.data.AttributeData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataMap;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
@@ -35,6 +38,10 @@ public final class EntityCache {
     public long physicsRevision() { return physicsRevision; }
     private boolean inVehicle;
     private EntityDataMap metadata = new EntityDataMap();
+    private boolean buoyancyEnabled = true, buoyancyApplyGravity = true, buoyancyProfileValid = true;
+    private float buoyancyBase = 1;
+    private String buoyancyMovement = "waves";
+    private final Set<String> buoyancyLiquids = new HashSet<>();
     private final EnumMap<EntityFlag, Boolean> collisionFlags = new EnumMap<>(EntityFlag.class);
     private boolean hasCollisionFlags;
     private long standingRevision;
@@ -73,7 +80,16 @@ public final class EntityCache {
             collisionFlags.putAll(update.getFlags());
             hasCollisionFlags = true;
         }
-        update.forEach((type, value) -> metadata.put(type, value instanceof EnumMap<?, ?> flags ? flags.clone() : value));
+        update.forEach((type, value) -> {
+            metadata.put(type, value instanceof EnumMap<?, ?> flags ? flags.clone() : value);
+            if (type == EntityDataTypes.IS_BUOYANT) {
+                boolean enabled = Boolean.TRUE.equals(value);
+                if (enabled && !buoyancyEnabled) resetBuoyancyProfile();
+                buoyancyEnabled = enabled;
+            } else if (type == EntityDataTypes.BUOYANCY_DATA && buoyancyEnabled) {
+                updateBuoyancyProfile((String) value);
+            }
+        });
         Float storedWidth = EntityMetadataUtil.getFloat(metadata, EntityDataTypes.WIDTH);
         Float storedHeight = EntityMetadataUtil.getFloat(metadata, EntityDataTypes.HEIGHT);
         dimensions = EntityDimensions.fixed(storedWidth == null ? definitionWidth : storedWidth,
@@ -204,6 +220,59 @@ public final class EntityCache {
     public Box previousCollisionBox() { return current == null ? null : current.getBoundingBox(0); }
     private static PacketVector3 wire(Vec3 value) { return new PacketVector3(value.x, value.y, value.z); }
     public EntityDataMap metadata() { return metadata; }
+    public boolean buoyancyEnabled() { return buoyancyEnabled; }
+    public boolean buoyancyAppliesGravity() { return buoyancyEnabled && buoyancyApplyGravity; }
+    public boolean buoyancyProfileValid() { return buoyancyProfileValid; }
+    public float buoyancyBase() { return buoyancyBase; }
+    public String buoyancyMovement() { return buoyancyMovement; }
+    public Set<String> buoyancyLiquids() { return Set.copyOf(buoyancyLiquids); }
+    private void resetBuoyancyProfile() {
+        buoyancyBase = 1;
+        buoyancyApplyGravity = true;
+        buoyancyMovement = "waves";
+        buoyancyLiquids.clear();
+        buoyancyProfileValid = true;
+    }
+    private void updateBuoyancyProfile(String data) {
+
+
+        buoyancyLiquids.clear();
+        try {
+            var profile = JsonParser.parseString(data).getAsJsonObject();
+            buoyancyProfileValid = true;
+            if (profile.has("base_buoyancy") && !profile.get("base_buoyancy").isJsonNull())
+                buoyancyBase = number(profile.get("base_buoyancy"));
+            if (profile.has("apply_gravity") && !profile.get("apply_gravity").isJsonNull())
+                buoyancyApplyGravity = bool(profile.get("apply_gravity"));
+            String mode = profile.has("movement_type") && profile.get("movement_type").isJsonPrimitive()
+                    && profile.get("movement_type").getAsJsonPrimitive().isString()
+                    ? profile.get("movement_type").getAsString() : "";
+            buoyancyMovement = switch (mode) { case "none" -> "none"; case "bobbing" -> "bobbing"; default -> "waves"; };
+            var blocks = profile.getAsJsonArray("liquid_blocks");
+            if (blocks != null) for (var block : blocks) if (block.isJsonPrimitive() && block.getAsJsonPrimitive().isString()) {
+                String id = block.getAsString();
+                buoyancyLiquids.add(id.contains(":") ? id : "minecraft:" + id);
+            }
+        } catch (RuntimeException invalid) {
+            buoyancyProfileValid = false;
+        }
+    }
+    private static float number(com.google.gson.JsonElement value) {
+        if (value == null || value.isJsonNull()) return 0;
+        if (!value.isJsonPrimitive()) return 0;
+        if (value.getAsJsonPrimitive().isBoolean()) return value.getAsBoolean() ? 1 : 0;
+        if (!value.getAsJsonPrimitive().isNumber()) return 0;
+        return value.getAsFloat();
+    }
+    private static boolean bool(com.google.gson.JsonElement value) {
+        if (value == null || value.isJsonNull()) return false;
+        if (value.isJsonArray()) return !value.getAsJsonArray().isEmpty();
+        if (value.isJsonObject()) return !value.getAsJsonObject().entrySet().isEmpty();
+        if (value.getAsJsonPrimitive().isBoolean()) return value.getAsBoolean();
+        if (value.getAsJsonPrimitive().isNumber()) return value.getAsDouble() != 0;
+        String string = value.getAsString();
+        return !string.isEmpty() && string.charAt(0) != 0;
+    }
     public EntityProperties properties() { return properties; }
     public void properties(EntityProperties value) {
         if (value == null) return;

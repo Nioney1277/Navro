@@ -283,8 +283,7 @@ public class ItemUseTracker<I> {
 
 
         if (!context.hasFlag(USING_ITEM)
-                && (this.hasUnreplacedStopInCurrentInput()
-                || Boolean.FALSE.equals(this.lastAcknowledgedMetadataUsing))) {
+                && this.hasUnreplacedStopInCurrentInput()) {
             this.awaitingMetadataStartConfirmation = true;
         }
         if (!this.awaitingMetadataStartConfirmation) {

@@ -28,8 +28,12 @@ public final class PacketListener {
                 && player.acknowledgedDead) {
             negativeTimer.onRespawn();
         }
-        if(packet instanceof PlayerAuthInputPacket input && !AuthInputClock.begin(state,input))return false;
-        if (player.isExempted()) return true;
+        if (packet instanceof PlayerAuthInputPacket input && !AuthInputClock.begin(state, input)) {
+            return false;
+        }
+        if (player.isExempted()) {
+            return true;
+        }
         if (packet instanceof org.cloudburstmc.protocol.bedrock.packet.MovementPredictionSyncPacket sync) {
             state.observePredictionSync(sync);
         }
@@ -58,6 +62,9 @@ public final class PacketListener {
     }
 
     public static void onPacketSent(PlayerState player, BedrockPacket packet) {
+        for (var check : player.getCheckHolder().values()) {
+            if (check instanceof PacketCheck packetCheck) packetCheck.onPacketSend(packet);
+        }
         if (packet instanceof DeathInfoPacket
                 || packet instanceof RespawnPacket respawn && respawn.getState() == RespawnPacket.State.SERVER_SEARCHING) {
             player.queueAcknowledgment(packet, () -> onDeath(player));

@@ -24,6 +24,7 @@ public final class CommandRuntime {
         catch(java.io.IOException e) { System.err.println(e.getMessage()); }
     }
     public CheckConfig config() { return settings.checks(); }
+    public PunishmentConfig punishmentConfig() { return settings.punishments(); }
     public CommandSource commandSource() { return settings.commandSource(); }
     public void bridgeCommand(SessionState caller, String action, String target, java.util.function.Consumer<String> reply) {
         if (caller.commandSource()!=CommandSource.BRIDGE || !Set.of("debug","debug2","reload","proxyping").contains(action)) return;
@@ -49,6 +50,7 @@ public final class CommandRuntime {
     }
     public void violation(SessionState session,ac.navro.proxy.check.api.CheckViolation violation) {
         RuntimeConfiguration snapshot=settings;
+        if(!snapshot.punishments().isEnabled(violation.key(),violation.baseName(),violation.displayName()))return;
         var values=new HashMap<String,Object>();
         values.put("player",session.player().getName());values.put("check_name",violation.displayName());
         values.put("check",violation.key());values.put("check_vl",violation.checkVl());

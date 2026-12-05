@@ -32,7 +32,7 @@ public class Prediction extends OffsetHandlerCheck {
     @Override
     public void onPredictionComplete(float offset) {
 
-        if (sample.tick < 10 || offset < sample.getMaxOffset()) {
+        if (!isEnabled() || sample.tick < 10 || offset < sample.getMaxOffset()) {
             return;
         }
 

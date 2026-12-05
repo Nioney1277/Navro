@@ -50,7 +50,6 @@ public final class PredictionSnapshot {
     private final EntityDimensions dimensions;
     private final boolean dirtyRiptide;
     private final boolean dirtySpinStop;
-    private final Set<String> disabledChecks;
     private final boolean doingInventoryAction;
     private final ProtocolEntityTolerance.Tolerance entityTolerance;
     private final float fallDistance;
@@ -141,7 +140,6 @@ public final class PredictionSnapshot {
         dimensions = player.dimensions;
         dirtyRiptide = player.dirtyRiptide;
         dirtySpinStop = player.dirtySpinStop;
-        disabledChecks = player.disabledChecks == null ? null : Set.copyOf(player.disabledChecks);
         doingInventoryAction = player.doingInventoryAction;
         entityTolerance = player.entityTolerance;
         fallDistance = player.fallDistance;
@@ -235,7 +233,6 @@ public final class PredictionSnapshot {
         player.dimensions = dimensions;
         player.dirtyRiptide = dirtyRiptide;
         player.dirtySpinStop = dirtySpinStop;
-        player.disabledChecks = disabledChecks == null ? null : Set.copyOf(disabledChecks);
         player.doingInventoryAction = doingInventoryAction;
         player.entityTolerance = entityTolerance;
         player.fallDistance = fallDistance;
