@@ -59,6 +59,25 @@ application {
     mainClass = "ac.navro.proxy.NavroProxy"
 }
 
+tasks.startScripts {
+    doLast {
+        val script = windowsScript.readText()
+        val launch = script.lineSequence().single { it.startsWith("\"%JAVA_EXE%\" ") }
+        val newline = if ("\r\n" in script) "\r\n" else "\n"
+        val launchFromDistribution = listOf(
+            """pushd "%APP_HOME%" || goto fail""",
+            launch,
+            """set "NAVRO_JAVA_EXIT=%ERRORLEVEL%"""",
+            "popd",
+            """if not "%NAVRO_JAVA_EXIT%"=="0" (""",
+            "    if defined NAVRO_PROXY_EXIT_CONSOLE exit %NAVRO_JAVA_EXIT%",
+            "    exit /b %NAVRO_JAVA_EXIT%",
+            ")",
+        ).joinToString(newline)
+        windowsScript.writeText(script.replace(launch, launchFromDistribution))
+    }
+}
+
 sourceSets.test {
     java.srcDir("backend/geyser/src/main/java")
 }
