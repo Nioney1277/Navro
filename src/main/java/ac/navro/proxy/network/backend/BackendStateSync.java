@@ -1,7 +1,6 @@
 package ac.navro.proxy.network.backend;
-
-import ac.navro.proxy.common.data.block.NetworkBlockStateRegistry;
-import ac.navro.proxy.network.session.SessionState;
+import ac.navro.anticheat.data.block.NetworkBlockStateRegistry;
+import ac.navro.anticheat.player.PlayerSession;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,7 +14,7 @@ public final class BackendStateSync {
     private static final int PALETTE_PART_BYTES = 30_000;
     private static final int MAX_PALETTE_PARTS = (MAX_PALETTE_MESSAGE + PALETTE_PART_BYTES - 1) / PALETTE_PART_BYTES;
     private static final int MAX_ALERT_BYTES = 4096;
-    private final SessionState state;
+    private final PlayerSession state;
     private final java.util.function.LongSupplier clock;
     private volatile String nonce;
     private long sequence=-1, receivedAt;
@@ -29,8 +28,8 @@ public final class BackendStateSync {
     private NetworkBlockStateRegistry.RuntimePalette pendingPalette;
     private StringBuilder paletteParts;
     private int expectedPart, palettePartCount;
-    public BackendStateSync(SessionState state) { this(state,System::nanoTime); }
-    BackendStateSync(SessionState state,java.util.function.LongSupplier clock) {
+    public BackendStateSync(PlayerSession state) { this(state,System::nanoTime); }
+    BackendStateSync(PlayerSession state,java.util.function.LongSupplier clock) {
         this.state=state;this.clock=clock;
     }
     public void reset() {
@@ -151,12 +150,21 @@ public final class BackendStateSync {
             sequence=next;tick=sample;receivedAt=clock.getAsLong();active=true;
             state.world().setNativeServerClock(this::tick,this::available);
             var log=state.player().worldDiagnostics();
-            if(log!=null)log.event("backend_native_tick",ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields(
+            if(log!=null)log.event("backend_native_tick",ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.fields(
                     "sequence",sequence,"serverTick",tick));
         } catch(NumberFormatException ignored) { }
         return true;
     }
     public boolean available() { return active&&clock.getAsLong()-receivedAt<1_000_000_000L; }
+    public void sendDebugMessage(String message) {
+        if(!commandBridgeReady||state.proxyCommands())return;
+        byte[] bytes=message.getBytes(StandardCharsets.UTF_8);
+        if(bytes.length>MAX_ALERT_BYTES)return;
+        var reply=new ScriptMessagePacket();reply.setChannel(CHANNEL);
+        reply.setMessage("command_reply|"+nonce+"|debug|"+Base64.getEncoder().encodeToString(bytes));
+        state.sendBackendSync(reply);
+    }
+
     private void receiveCommand(String message) {
         if(!commandBridgeReady||state.proxyCommands()||message.length()>1024)return;
         String[] parts=message.split("\\|",-1);

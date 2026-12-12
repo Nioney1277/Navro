@@ -20,165 +20,177 @@ Punishments:
     checks: ["Timer", "!NegativeTimer"]
     commands:
       - "1:1 [alert]"
-
+      
 
   NegativeTimer:
     remove-violations-after: 300
     checks: ["NegativeTimer"]
     commands:
       - "1:1 [alert]"
-
+      
 
   BadPacketsA:
     remove-violations-after: 300
     checks: ["BadPacketsA"]
     commands:
       - "1:1 [alert]"
-
+      
 
   BadPacketsB:
     remove-violations-after: 300
     checks: ["BadPacketsB"]
     commands:
       - "1:1 [alert]"
-
+      
 
   BadPacketsC:
     remove-violations-after: 300
     checks: ["BadPacketsC"]
     commands:
       - "1:1 [alert]"
-
+      
 
   Sprint-A:
     remove-violations-after: 300
     checks: ["Sprint-A"]
     commands:
       - "1:1 [alert]"
-
+      
 
   Sprint-B:
     remove-violations-after: 300
     checks: ["Sprint-B"]
     commands:
       - "1:1 [alert]"
-
+      
 
   Sprint-C:
     remove-violations-after: 300
     checks: ["Sprint-C"]
     commands:
       - "1:1 [alert]"
-
+      
 
   Sprint-D:
     remove-violations-after: 300
     checks: ["Sprint-D"]
     commands:
       - "1:1 [alert]"
-
+      
 
   MultiActions-A:
     remove-violations-after: 300
     checks: ["MultiActions-A"]
     commands:
       - "1:1 [alert]"
-
+      
 
   MultiActions-B:
     remove-violations-after: 300
     checks: ["MultiActions-B"]
     commands:
       - "1:1 [alert]"
-
+      
 
   Elytra-A:
     remove-violations-after: 300
     checks: ["Elytra-A"]
     commands:
       - "1:1 [alert]"
-
+      
 
   RotationPlace:
     remove-violations-after: 300
     checks: ["RotationPlace"]
     commands:
       - "1:1 [alert]"
-
+      
 
   FarPlace:
     remove-violations-after: 300
     checks: ["FarPlace"]
     commands:
       - "1:1 [alert]"
-
+      
 
   AirLiquidPlace:
     remove-violations-after: 300
     checks: ["AirLiquidPlace"]
     commands:
       - "1:1 [alert]"
-
+      
 
   Phase:
     remove-violations-after: 300
     checks: ["Phase"]
     commands:
       - "1:1 [alert]"
-
+      
 
   GroundSpoof:
     remove-violations-after: 300
     checks: ["GroundSpoof"]
     commands:
       - "1:1 [alert]"
-
+      
 
   NoSlow:
     remove-violations-after: 300
     checks: ["NoSlow"]
     commands:
       - "1:1 [alert]"
-
+      
 
   Velocity:
     remove-violations-after: 300
-    checks: ["Velocity"]
+    checks: ["Velocity", "!VelocityB", "!VelocityC"]
+    commands:
+      - "1:1 [alert]"
+      
+
+  VelocityB:
+    remove-violations-after: 300
+    checks: ["VelocityB"]
     commands:
       - "1:1 [alert]"
 
+  VelocityC:
+    remove-violations-after: 300
+    checks: ["VelocityC"]
+    commands:
+      - "1:1 [alert]"
 
   Collisions:
     remove-violations-after: 300
     checks: ["Collisions"]
     commands:
       - "1:1 [alert]"
-
+      
 
   Horizonal:
     remove-violations-after: 300
     checks: ["Horizonal"]
     commands:
       - "1:1 [alert]"
-
+      
 
   Vertical:
     remove-violations-after: 300
     checks: ["Vertical"]
     commands:
       - "1:1 [alert]"
-
+      
 
   VehiclePrediction:
     remove-violations-after: 300
     checks: ["VehiclePrediction"]
     commands:
       - "1:1 [alert]"
+      
 
-
-
-
-
+  
+  
+  
   Prediction:
     remove-violations-after: 300
     checks: ["Prediction", "!VehiclePrediction"]

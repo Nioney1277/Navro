@@ -1,7 +1,6 @@
 package ac.navro.anticheat.collision;
-
+import ac.navro.anticheat.data.block.NetworkBlockStateRegistry;
 import ac.navro.anticheat.util.math.Box;
-import ac.navro.proxy.common.data.block.NetworkBlockStateRegistry;
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -17,7 +16,7 @@ import org.cloudburstmc.nbt.NbtUtils;
 public final class CollisionShapeRegistry {
     private static final int MAGIC = 0x424F4152;
     private static final int FORMAT_VERSION = 2;
-    private static final ac.navro.proxy.common.util.ProtocolDataCache<CollisionShapeRegistry> REGISTRIES = new ac.navro.proxy.common.util.ProtocolDataCache<>();
+    private static final ac.navro.anticheat.data.protocol.ProtocolDataCache<CollisionShapeRegistry> REGISTRIES = new ac.navro.anticheat.data.protocol.ProtocolDataCache<>();
 
     private final Map<Integer, List<Box>> runtimeShapes;
     private final Map<StateKey, List<Box>> stateShapes;
@@ -25,9 +24,9 @@ public final class CollisionShapeRegistry {
     private final int compatibilityProtocol;
 
     private CollisionShapeRegistry(int protocol) {
-        compatibilityProtocol = ac.navro.proxy.common.data.block.HistoricalCollisionCompatibility.supportsProtocol(protocol)
+        compatibilityProtocol = ac.navro.anticheat.data.block.HistoricalCollisionCompatibility.supportsProtocol(protocol)
                 ? protocol : -1;
-        legacyProtocol = ac.navro.proxy.common.data.block.LegacyBlockProperties.supportsProtocol(protocol) ? protocol : -1;
+        legacyProtocol = ac.navro.anticheat.data.block.LegacyBlockProperties.supportsProtocol(protocol) ? protocol : -1;
         if (legacyProtocol > 0 || compatibilityProtocol > 0) {
             this.runtimeShapes = Map.of();
             this.stateShapes = Map.of();
@@ -39,8 +38,8 @@ public final class CollisionShapeRegistry {
     }
 
     public static synchronized CollisionShapeRegistry forProtocol(int protocol) {
-        if (ac.navro.proxy.common.data.block.LegacyBlockProperties.supportsProtocol(protocol)
-                || ac.navro.proxy.common.data.block.HistoricalCollisionCompatibility.supportsProtocol(protocol))
+        if (ac.navro.anticheat.data.block.LegacyBlockProperties.supportsProtocol(protocol)
+                || ac.navro.anticheat.data.block.HistoricalCollisionCompatibility.supportsProtocol(protocol))
             return REGISTRIES.get(protocol, CollisionShapeRegistry::new);
         return REGISTRIES.get(NetworkBlockStateRegistry.paletteProtocol(protocol), CollisionShapeRegistry::new);
     }
@@ -50,9 +49,9 @@ public final class CollisionShapeRegistry {
     }
 
     public List<Box> shapeForState(NbtMap state) {
-        if (legacyProtocol > 0) return ac.navro.proxy.common.data.block.LegacyBlockProperties.collision(legacyProtocol, state);
+        if (legacyProtocol > 0) return ac.navro.anticheat.data.block.LegacyBlockProperties.collision(legacyProtocol, state);
         if (compatibilityProtocol > 0) {
-            var shape = ac.navro.proxy.common.data.block.HistoricalCollisionCompatibility.forState(compatibilityProtocol, state);
+            var shape = ac.navro.anticheat.data.block.HistoricalCollisionCompatibility.forState(compatibilityProtocol, state);
             return shape != null && shape.kind() == 1 ? shape.boxes() : null;
         }
         return stateShapes.get(stateKey(state));

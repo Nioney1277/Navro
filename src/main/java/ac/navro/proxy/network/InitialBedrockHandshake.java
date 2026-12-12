@@ -51,13 +51,17 @@ public final class InitialBedrockHandshake {
             if (header != packetId || packetId != (networkSettings ? 193 : 1))
                 throw new IllegalArgumentException("Expected initial Bedrock protocol declaration");
             int protocol = packet.readInt();
-            if (!ConnectionProtocols.accepts(protocol))
+            if (!ConnectionProtocols.accepts(protocol) && !ConnectionProtocols.acceptsNativeForwarding(protocol))
                 throw new IllegalArgumentException("Unsupported Bedrock protocol " + protocol);
             if (networkSettings && protocol < 554 || !networkSettings && protocol >= 554)
                 throw new IllegalArgumentException("Protocol declaration does not match RakNet framing");
             return protocol;
         } catch (IndexOutOfBoundsException error) {
             throw new IllegalArgumentException("Truncated initial Bedrock protocol declaration", error);
+        } catch (ArithmeticException error) {
+
+
+            throw new IllegalArgumentException("Invalid initial Bedrock VarInt", error);
         }
     }
 

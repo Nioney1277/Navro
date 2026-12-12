@@ -124,14 +124,23 @@ public final class HistoricalActorCollisionSolver {
 
     public static Optional<OverlapState> updatePreparedOverlapState(int protocol, AxisDepths depths,
             Boolean latched, Boolean previousLarge) {
-        if (!(supports(protocol) && protocol >= 440 || supportsPreparedOrdinary(protocol))
+        if (!(supports(protocol) && protocol >= 440 || supportsPreparedOrdinary(protocol)
+                || HistoricalPlayerCollisionSolver.usesAxisDepthState(protocol))
                 || depths == null || latched == null || previousLarge == null
                 || !Float.isFinite(depths.x) || !Float.isFinite(depths.y) || !Float.isFinite(depths.z)
                 || depths.x < 0 || depths.y < 0 || depths.z < 0) return Optional.empty();
         float squared = depths.squaredLength();
         if (!Float.isFinite(squared)) return Optional.empty();
-        boolean large = squared >= Float.intBitsToFloat(0x2b8cbccc);
+        boolean large = isLargeOverlap(protocol, squared);
         return Optional.of(new OverlapState(large && (latched || previousLarge), large));
+    }
+
+
+    public static boolean isLargeOverlap(int protocol, float squared) {
+        return switch (protocol) {
+            case 407, 408, 419, 422 -> (double) squared >= 1e-11;
+            default -> squared >= Float.intBitsToFloat(0x2b8cbccc);
+        };
     }
 
 
@@ -307,7 +316,7 @@ public final class HistoricalActorCollisionSolver {
         }
         return Optional.of(new PreparedStepMove(new ProtocolCollisionSolver.ResolvedMove(
                 new SweptMovement.MoveResult(candidate, ordinary.overlapDepth, down.get().aabb),
-                ordinary.overlapDepth, new LegacyCollisionSolver.StepTrace(true, ascent.y)), List.copyOf(subsidiary)));
+                ordinary.overlapDepth, new LegacyCollisionSolver.StepTrace(true, ascent.y, ascent.y + descent.y)), List.copyOf(subsidiary)));
     }
 
     private static Optional<SweptMovement.MoveResult> sweep(Vec3[] segments, Box actor,

@@ -1,5 +1,4 @@
 package ac.navro.bridge.geyser;
-
 import io.netty.channel.Channel;
 import io.netty.util.NetUtil;
 import java.io.IOException;
@@ -20,8 +19,8 @@ import org.cloudburstmc.protocol.bedrock.packet.ScriptMessagePacket;
 import org.geysermc.event.subscribe.Subscribe;
 import org.geysermc.geyser.api.command.Command;
 import org.geysermc.geyser.api.command.CommandSource;
-import org.geysermc.geyser.api.event.bedrock.SessionInitializeEvent;
 import org.geysermc.geyser.api.event.bedrock.SessionDisconnectEvent;
+import org.geysermc.geyser.api.event.bedrock.SessionInitializeEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCommandsEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserPostInitializeEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserRegisterPermissionsEvent;
@@ -91,8 +90,8 @@ public final class NavroBridgeExtension implements Extension {
             else source.sendMessage("Navro alerts muted for this connection.");
             return;
         }
-        if (args.length > 1 || action.equals("reload") && args.length != 0 || action.equals("debug") && args.length != 1) {
-            source.sendMessage("Usage: /navro " + action + (action.equals("reload") ? "" : " [player]")); return;
+        if (args.length > 1 || action.equals("reload") && args.length != 0 || (action.equals("debug") || action.equals("debug2")) && args.length != 1) {
+            source.sendMessage("Usage: /navro " + action + (action.equals("reload") ? "" : action.startsWith("debug") ? " <player>" : " [player]")); return;
         }
         if (!(source.connection() instanceof GeyserSession session)) { source.sendMessage("No Geyser session."); return; }
         Link link = links.get(session);
@@ -123,8 +122,7 @@ public final class NavroBridgeExtension implements Extension {
             if (!running || links.get(session) != link || !upstream.isConnected()) return;
             try {
                 link.originalCodec = upstream.getCodec();
-                link.bridgeCodec = link.originalCodec.toBuilder()
-                        .updateSerializer(ScriptMessagePacket.class, ScriptMessageSerializer_v486.INSTANCE).build();
+                link.bridgeCodec = bridgeCodec(link.originalCodec);
                 channel.pipeline().addBefore(BedrockPeer.NAME, HANDLER, new BridgePacketHandler(message ->
                         session.executeInEventLoop(() -> {
                             if (running && links.get(session) == link) link.bridge.receive(message);
@@ -135,6 +133,19 @@ public final class NavroBridgeExtension implements Extension {
                 logger().error("Cannot attach Navro bridge to Geyser session", error);
             }
         });
+    }
+
+    static BedrockCodec bridgeCodec(BedrockCodec original) {
+        var builder = original.toBuilder();
+        if (original.getPacketDefinition(ScriptMessagePacket.class) != null) {
+            builder.updateSerializer(ScriptMessagePacket.class, ScriptMessageSerializer_v486.INSTANCE);
+        } else {
+            if (original.getPacketDefinition(0xb1) != null)
+                throw new IllegalStateException("Bridge packet ID occupied in protocol " + original.getProtocolVersion());
+            builder.registerPacket(ScriptMessagePacket::new, ScriptMessageSerializer_v486.INSTANCE,
+                    0xb1, org.cloudburstmc.protocol.bedrock.data.PacketRecipient.BOTH);
+        }
+        return builder.build();
     }
 
     private synchronized void alert(String text) {

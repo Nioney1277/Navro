@@ -1,7 +1,5 @@
 package ac.navro.anticheat.util.math;
 
-import ac.navro.proxy.prediction.collision.CollisionShapeEntry;
-import ac.navro.proxy.prediction.engine.VelocityType;
 
 public final class Mutable {
  private int x,y,z;

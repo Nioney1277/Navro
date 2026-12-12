@@ -54,8 +54,8 @@ jobs:
           cache-dependency-path: nethernet/go.sum
       - name: Build listener and probe
         run: |
-          go build -o bin/navro-nethernet${{ matrix.suffix }} ./inspect
-          go build -o bin/navro-nethernet-probe${{ matrix.suffix }} ./probe
+          go build -trimpath -ldflags=-checklinkname=0 -o bin/navro-nethernet${{ matrix.suffix }} ./inspect
+          go build -trimpath -ldflags=-checklinkname=0 -o bin/navro-nethernet-probe${{ matrix.suffix }} ./probe
         shell: bash
       - uses: actions/upload-artifact@v4
         with:

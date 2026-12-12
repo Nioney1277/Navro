@@ -1,6 +1,6 @@
 package ac.navro.proxy.network.protocol;
 
-import ac.navro.proxy.network.packets.input.ClientMovementPredictionSyncPacket;
+import ac.navro.anticheat.packets.input.ClientMovementPredictionSyncPacket;
 import io.netty.buffer.ByteBuf;
 import java.util.HashSet;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;

@@ -1,7 +1,7 @@
 package ac.navro.proxy;
-
-import ac.navro.proxy.service.config.NetworkConfig;
-import ac.navro.proxy.service.config.ProxyConfig;
+import ac.navro.proxy.config.JvmMemoryLimit;
+import ac.navro.proxy.config.NetworkConfig;
+import ac.navro.proxy.config.ProxyConfig;
 import ac.navro.proxy.network.ConnectionRoutingHandler;
 import ac.navro.proxy.network.NativeRakNetForwarder;
 import ac.navro.proxy.network.PacketRelay;
@@ -29,17 +29,17 @@ import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.netty.initializer.BedrockServerInitializer;
 
 public final class NavroProxy {
-    private final ac.navro.proxy.service.alert.AlertManager alertManager;
-    private final ac.navro.proxy.service.permission.ProxyPermissions permissions =
-            new ac.navro.proxy.service.permission.ProxyPermissions(java.nio.file.Path.of("permissions.json"),System.out::println);
-    public ac.navro.proxy.service.permission.ProxyPermissions permissions(){return permissions;}
+    private final ac.navro.anticheat.alert.AlertManager alertManager;
+    private final ac.navro.proxy.permission.ProxyPermissions permissions =
+            new ac.navro.proxy.permission.ProxyPermissions(java.nio.file.Path.of("permissions.json"),System.out::println);
+    public ac.navro.proxy.permission.ProxyPermissions permissions(){return permissions;}
     private final java.util.Map<java.util.UUID, java.util.function.Consumer<String>> onlineAlerts =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final ProxyConfig config;
     private final java.security.PrivateKey backendSigningKey;
     private ac.navro.proxy.network.protocol.FloodgateForwarding floodgateForwarding;
-    private final ac.navro.proxy.service.command.CommandRuntime commands;
-    public ac.navro.proxy.service.command.CommandRuntime commands(){return commands;}
+    private final ac.navro.proxy.command.CommandRuntime commands;
+    public ac.navro.proxy.command.CommandRuntime commands(){return commands;}
     private final EventLoopGroup bossGroup = new NioEventLoopGroup(1);
     private final EventLoopGroup childGroup = new NioEventLoopGroup();
     private final EventLoopGroup backendGroup = new NioEventLoopGroup();
@@ -54,18 +54,19 @@ public final class NavroProxy {
         } catch (Exception error) {
             throw new IllegalArgumentException("Could not load the PMMP-NG backend signing key", error);
         }
-        commands=new ac.navro.proxy.service.command.CommandRuntime(ac.navro.proxy.service.config.ConfigLoader.DEFAULT_FILE,config.smoothSetback(),config.maxBalanceAdvantageMs());
+        commands=new ac.navro.proxy.command.CommandRuntime(ac.navro.anticheat.config.ConfigLoader.DEFAULT_FILE,config.smoothSetback(),config.maxBalanceAdvantageMs());
+        commands.setPermissionReload(permissions::reload);
         java.nio.file.Path subscriptions = java.nio.file.Path.of("alert-subscriptions.json");
         boolean firstRun = !java.nio.file.Files.exists(subscriptions);
-        alertManager = new ac.navro.proxy.service.alert.AlertManager(subscriptions, ()->commands.config().prefix(),
+        alertManager = new ac.navro.anticheat.alert.AlertManager(subscriptions, ()->commands.config().prefix(),
                 System.out::println, () -> java.util.Map.copyOf(onlineAlerts));
 
-        if (firstRun) alertManager.setAlert(ac.navro.proxy.service.alert.AlertManager.CONSOLE_UUID, true);
+        if (firstRun) alertManager.setAlert(ac.navro.anticheat.alert.AlertManager.CONSOLE_UUID, true);
     }
 
     public java.security.PrivateKey backendSigningKey() { return backendSigningKey; }
 
-    public ac.navro.proxy.service.alert.AlertManager getAlertManager() { return alertManager; }
+    public ac.navro.anticheat.alert.AlertManager getAlertManager() { return alertManager; }
     public void registerAlertRecipient(java.util.UUID id, java.util.function.Consumer<String> recipient) {
         onlineAlerts.put(id, recipient);
     }
@@ -74,6 +75,7 @@ public final class NavroProxy {
     }
 
     public static void main(String[] args) throws Exception {
+        JvmMemoryLimit.apply(NavroProxy.class.getName(), args);
         io.netty.util.internal.logging.InternalLoggerFactory.setDefaultFactory(
                 io.netty.util.internal.logging.JdkLoggerFactory.INSTANCE);
         if (args.length == 0) {
@@ -89,6 +91,7 @@ public final class NavroProxy {
                     "--backend-type", network.backendType()));
             if (network.smoothSetback()) options.add("--smooth-setback");
             if (network.backendEncryption()) options.add("--encrypt-backend");
+            if (network.allowOfflineLogin()) options.add("--allow-offline-login");
             if (network.backendAuth().equals("pmmp-ng")) {
                 options.add("--backend-auth"); options.add("pmmp-ng");
                 options.add("--backend-signing-key"); options.add(network.backendSigningKey().toString());
@@ -110,7 +113,7 @@ public final class NavroProxy {
             proxy.shutdown();
             throw error;
         }
-        ac.navro.proxy.service.command.ConsoleCommands.start(proxy.commands(),proxy.getAlertManager());
+        ac.navro.proxy.command.ConsoleCommands.start(proxy.commands(),proxy.getAlertManager());
         new CountDownLatch(1).await();
     }
 
@@ -120,7 +123,10 @@ public final class NavroProxy {
                 System.getProperty("os.name").toLowerCase().contains("windows") ? "java.exe" : "java").toString();
         String adapter = "127.0.0.1:" + config.adapterPort();
         String adapterClasspath=root.resolve("lib")+java.io.File.separator+"*";
-        var adapterCommand = new ArrayList<>(List.of(javaCommand, "-cp", adapterClasspath,
+        var adapterCommand = new ArrayList<>(List.of(javaCommand));
+        adapterCommand.addAll(JvmMemoryLimit.jvmArguments(
+                NetworkConfig.loadMaxMemory(), List.of()));
+        adapterCommand.addAll(List.of("-cp", adapterClasspath,
                 "ac.navro.proxy.nethernet.NetherNetAdapter", Integer.toString(config.adapterPort()),
                 "--backend-type", config.backendType()));
         if (config.backendAuth().equals("pmmp-ng")) {
@@ -236,7 +242,7 @@ public final class NavroProxy {
         if (config.floodgateForwardingKey() != null) {
             floodgateForwarding = ac.navro.proxy.network.protocol.FloodgateForwarding.load(config.floodgateForwardingKey());
         }
-        ac.navro.proxy.common.data.inventory.NativePredictionItems.initialize();
+        ac.navro.anticheat.data.inventory.NativePredictionItems.initialize();
         long guid = ThreadLocalRandom.current().nextLong();
         backendAdvertisement = new ac.navro.proxy.network.protocol.BackendAdvertisement(guid);
         BedrockServerInitializer initializer = new BedrockServerInitializer() {

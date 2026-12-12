@@ -2,12 +2,10 @@ package ac.navro.bridge.nukkit;
 
 import cn.nukkit.Player;
 import cn.nukkit.network.SourceInterface;
-import cn.nukkit.network.encryption.EncryptionUtils;
 import cn.nukkit.network.protocol.DataPacket;
 import cn.nukkit.network.protocol.LoginPacket;
 import cn.nukkit.utils.Binary;
 import cn.nukkit.utils.LoginChainData;
-
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;

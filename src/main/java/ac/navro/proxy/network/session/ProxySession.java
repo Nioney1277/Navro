@@ -1,19 +1,18 @@
 package ac.navro.proxy.network.session;
-
+import ac.navro.anticheat.packets.other.NetworkLatencyPackets;
+import ac.navro.anticheat.packets.other.PacketCheckRunner;
+import ac.navro.anticheat.packets.server.ServerChunkPackets;
+import ac.navro.anticheat.player.PlayerSession;
 import ac.navro.proxy.NavroProxy;
-import ac.navro.proxy.network.listener.PacketListener;
 import ac.navro.proxy.network.PacketRelay;
-import ac.navro.proxy.network.packets.other.NetworkLatencyPackets;
-import ac.navro.proxy.network.packets.server.ServerChunkPackets;
+import ac.navro.proxy.network.protocol.EntityBatchEncoder;
 import ac.navro.proxy.network.protocol.ProtocolDefinitions;
 import ac.navro.proxy.network.protocol.RakNetBackendEncryption;
 import ac.navro.proxy.network.protocol.SupportedCodecs;
-import ac.navro.proxy.common.util.EntityBatchEncoder;
 import com.google.gson.JsonParser;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelOption;
-import io.netty.channel.EventLoopGroup;
 import io.netty.channel.socket.nio.NioDatagramChannel;
 import io.netty.util.ReferenceCountUtil;
 import java.net.InetSocketAddress;
@@ -50,12 +49,12 @@ public final class ProxySession {
     private final NavroProxy proxy;
     private final BedrockServerSession client;
     private final Queue<BedrockPacket> queuedClientPackets = new ArrayDeque<>();
-    private final SessionState state;
+    private final PlayerSession state;
     private final ProtocolDefinitions definitions = new ProtocolDefinitions();
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final ac.navro.proxy.common.util.block.BlockCorrectionSender blockCorrections;
-    private final ac.navro.proxy.service.permission.ProtocolPermissions permissions=new ac.navro.proxy.service.permission.ProtocolPermissions();
-    private final ac.navro.proxy.prediction.teleport.TeleportSender teleportSender;
+    private final ac.navro.anticheat.util.block.BlockCorrectionSender blockCorrections;
+    private final ac.navro.proxy.permission.ProtocolPermissions permissions=new ac.navro.proxy.permission.ProtocolPermissions();
+    private final ac.navro.anticheat.teleport.TeleportSender teleportSender;
     private BedrockCodec codec;
     private final ac.navro.proxy.network.protocol.LoginChainValidator loginChainValidator = EncryptionUtils::validatePayload;
     private BedrockClientSession backend;
@@ -70,7 +69,7 @@ public final class ProxySession {
     private io.netty.util.concurrent.ScheduledFuture<?> backendEncryptionTimeout;
     private io.netty.util.concurrent.ScheduledFuture<?> serverTickTask;
     private java.util.UUID identity;
-    private java.util.Set<String> proxyCommandNames = ac.navro.proxy.service.command.NavroCommand.NAMES;
+    private java.util.Set<String> proxyCommandNames = ac.navro.proxy.command.NavroCommand.NAMES;
     private final java.util.function.Consumer<String> alertRecipient = this::sendProxyAlert;
 
     public ProxySession(NavroProxy proxy, BedrockServerSession client) {
@@ -79,7 +78,7 @@ public final class ProxySession {
 
     public ProxySession(NavroProxy proxy, BedrockServerSession client,int initialProtocol) {
         this.proxy = proxy;
-        this.state = new SessionState(proxy.config().backendType());
+        this.state = new PlayerSession(proxy.config().backendType());
         this.client = client;
         state.setBackendVehicleExitTransport(packet->{
             if(!backendReady()||closed.get())return false;
@@ -91,7 +90,7 @@ public final class ProxySession {
             var loop=client.getPeer().getChannel().eventLoop();
             if(loop.inEventLoop())send.run();else loop.execute(send);
         });
-        this.teleportSender=new ac.navro.proxy.prediction.teleport.TeleportSender(client,state,()->!closed.get()&&clientHandshakeAccepted);
+        this.teleportSender=new ac.navro.anticheat.teleport.TeleportSender(client,state,()->!closed.get()&&clientHandshakeAccepted);
         state.setTeleportTransport(teleportSender::send);
         state.setPredictionMotionTransport(teleportSender::sendMotion);
         state.setSoftCorrectionTransport(teleportSender::send);
@@ -111,7 +110,7 @@ public final class ProxySession {
         state.setCommandRuntime(proxy.commands());
         state.setClientStateCorrectionTransport(client::sendPacket);
         state.player().setTimerTeleport(teleportSender::teleportToLastValid);
-        this.blockCorrections = new ac.navro.proxy.common.util.block.BlockCorrectionSender(client, definitions,
+        this.blockCorrections = new ac.navro.anticheat.util.block.BlockCorrectionSender(client, definitions,
                 state.player(), () -> !closed.get() && clientHandshakeAccepted, state::onProxyBlockCorrection);
         state.setBlockCorrectionTransport((position, blocks) ->
                 blockCorrections.restoreCorrectBlock(position, blocks.layerZero(), blocks.layerOne()));
@@ -126,9 +125,9 @@ public final class ProxySession {
         state.player().setMaxBalanceAdvantageMs(proxy.config().maxBalanceAdvantageMs());
         state.setDetectionEnabled(true);
         if(proxy.config().debug()){
-            var trace=new ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics(state.player(),state.world(),java.util.UUID.randomUUID().toString(),ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fileSink());
-            state.player().setWorldDiagnostics(trace);trace.event("session_open",ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fields("remote",client.getSocketAddress().toString()));
-            log("world/collision diagnostics: "+ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.logPath());
+            var trace=new ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics(state.player(),state.world(),java.util.UUID.randomUUID().toString(),ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.fileSink());
+            state.player().setWorldDiagnostics(trace);trace.event("session_open",ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.fields("remote",client.getSocketAddress().toString()));
+            log("world/collision diagnostics: "+ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.logPath());
         }
         this.client.setLogging(proxy.config().debug());
         if (state.backendType() == ac.navro.proxy.network.protocol.BackendType.BDS) {
@@ -140,7 +139,7 @@ public final class ProxySession {
         }
         this.client.setPacketHandler(new ClientPacketHandler());
         this.client.getPeer().getChannel().closeFuture().addListener(ignored -> close());
-        state.placementPipeline().setTransports(packet->{
+        state.blockPlacementHandler().setTransports(packet->{
             if(closed.get()||!backendReady())return false;
             backend.sendPacket(packet);return true;
         },client::sendPacket);
@@ -163,7 +162,7 @@ public final class ProxySession {
         definitions.configure(client.getPeer().getCodecHelper(), false);
     }
 
-    public SessionState state() {
+    public PlayerSession state() {
         return state;
     }
 
@@ -183,6 +182,7 @@ public final class ProxySession {
 
     void handleClientPacket(BedrockPacket packet) {
         if(ac.navro.proxy.network.backend.BackendStateSync.privatePacket(packet))return;
+        if (codec != null && ac.navro.proxy.network.protocol.BackendBridgeCodec.unsupportedClientPacket(codec, packet)) return;
         if (closed.get()) {
             return;
         }
@@ -237,7 +237,7 @@ public final class ProxySession {
                 return;
             }
             clientHandshakeAccepted = true;
-            state.player().setEntityBatchEncoder(EntityBatchEncoder.install(client, state.player().getLatencyUtil(), state.player()::acceptLocalObservation));
+            state.player().setEntityBatchEncoder(EntityBatchEncoder.install(client, state.player().getLatencyTracker(), state.player()::acceptLocalObservation));
             sendBackendLoginIfReady();
             log("client encryption handshake confirmed");
             return;
@@ -248,13 +248,19 @@ public final class ProxySession {
             return;
         }
         if(state.proxyCommands() && packet instanceof org.cloudburstmc.protocol.bedrock.packet.CommandRequestPacket command
-                &&ac.navro.proxy.service.command.NavroCommand.handle(command.getCommand(),new ac.navro.proxy.service.command.NavroCommand.Sender(){
+                &&ac.navro.proxy.command.NavroCommand.handle(command.getCommand(),new ac.navro.proxy.command.NavroCommand.Sender(){
                     public java.util.UUID identity(){return identity;}
                     public String name(){return state.player().getName();}
                     public boolean hasPermission(String node){return proxy.permissions().hasPermission(identity,node,permissions.isOperator());}
                     public void sendMessage(String message){sendAlertMessage(message);}
                 },proxy.getAlertManager(),proxy.commands(),proxyCommandNames))return;
         forwardToBackend(packet);
+    }
+
+    private void sendDebugMessage(String message) {
+        if(state.proxyCommands()) {
+            if(proxy.permissions().hasPermission(identity,"navro.debug",permissions.isOperator()))sendAlertMessage(message);
+        } else state.backendSync().sendDebugMessage(message);
     }
 
     private void sendProxyAlert(String message) { if(state.proxyCommands())sendAlertMessage(message); }
@@ -290,8 +296,11 @@ public final class ProxySession {
 
             ChainValidationResult chain = loginChainValidator.validate(login.getAuthPayload());
             if (!chain.signed()) {
-                disconnect("Invalid Bedrock login chain");
-                return false;
+                if (!proxy.config().allowOfflineLogin()) {
+                    disconnect("Invalid Bedrock login chain (Xbox login required)");
+                    return false;
+                }
+                chain = ac.navro.proxy.network.protocol.OfflineLogin.validate(login);
             }
 
             PublicKey identityKey = chain.identityClaims().parsedIdentityPublicKey();
@@ -300,7 +309,9 @@ public final class ProxySession {
                 disconnect("Invalid Bedrock client data signature");
                 return false;
             }
-            var verifiedIdentity=ac.navro.proxy.network.protocol.LoginIdentity.fromVerifiedChain(chain);
+            var verifiedIdentity=chain.signed()
+                    ? ac.navro.proxy.network.protocol.LoginIdentity.fromVerifiedChain(chain)
+                    : ac.navro.proxy.network.protocol.OfflineLogin.identity(chain);
             if (proxy.config().encryptBackend() || proxy.config().pmmpNgBackendAuth()) {
                 backendEncryption = new RakNetBackendEncryption(proxy.backendSigningKey());
                 var forwarding = proxy.floodgateForwarding();
@@ -316,7 +327,7 @@ public final class ProxySession {
             identity=verifiedIdentity.uuid();
             state.setExemptionPermission(() -> proxy.permissions().hasPermission(identity,"navro.exempt",false));
             proxy.registerAlertRecipient(identity,alertRecipient);
-            proxy.commands().attach(identity,state);
+            proxy.commands().attach(identity,state,this::sendDebugMessage);
             try {
                 int deviceOs = JsonParser.parseString(new String(clientData, StandardCharsets.UTF_8))
                         .getAsJsonObject().get("DeviceOS").getAsInt();
@@ -334,7 +345,8 @@ public final class ProxySession {
             SecretKey encryptionKey = EncryptionUtils.getSecretKey(serverKeyPair.getPrivate(), identityKey, token);
             client.enableEncryption(encryptionKey);
             clientEncryptionStarted = true;
-            log("client identity verified: "+state.player().getName()+" ("+identity+"); public encryption enabled");
+            log((chain.signed() ? "Xbox identity verified: " : "offline identity key verified: ")
+                    +state.player().getName()+" ("+identity+"); public encryption enabled");
             return true;
         } catch (Exception | LinkageError error) {
             error.printStackTrace();
@@ -355,7 +367,7 @@ public final class ProxySession {
                 .group(client.getPeer().getChannel().eventLoop())
                 .channelFactory(RakChannelFactory.client(NioDatagramChannel.class))
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 10_000)
-                .option(RakChannelOption.RAK_PROTOCOL_VERSION, codec.getRaknetProtocolVersion())
+                .option(RakChannelOption.RAK_PROTOCOL_VERSION, SupportedCodecs.backendRaknetProtocol(codec.getProtocolVersion()))
                 .handler(new BackendInitializer())
                 .connect(target);
         backendConnect.addListener(future -> {
@@ -386,7 +398,7 @@ public final class ProxySession {
         }
         backend = session;
         backend.setLogging(proxy.config().debug());
-        backend.setCodec(codec);
+        backend.setCodec(SupportedCodecs.forBackend(codec.getProtocolVersion(), state.backendType()));
         definitions.configure(backend.getPeer().getCodecHelper(), true);
         backend.getPeer().getChannel().closeFuture().addListener(ignored -> disconnect("Bedrock backend disconnected"));
         if (codec.getProtocolVersion() < 554) {
@@ -439,14 +451,15 @@ public final class ProxySession {
             return;
         }
         if(state.consumeBackendSync(packet))return;
+        if (ac.navro.proxy.network.protocol.BackendBridgeCodec.unsupportedClientPacket(codec, packet)) return;
         if (packet instanceof NetworkStackLatencyPacket latency) {
             NetworkLatencyPackets.onPacketSend(state.player(), latency);
         }
-        PacketListener.onPacketSent(state.player(), packet);
+        PacketCheckRunner.onPacketSent(state.player(), packet);
         state.observeBackend(packet);
         if(packet instanceof org.cloudburstmc.protocol.bedrock.packet.AvailableCommandsPacket commands)
             proxyCommandNames = state.proxyCommands()
-                    ? ac.navro.proxy.service.command.NavroCommand.advertise(commands) : java.util.Set.of();
+                    ? ac.navro.proxy.command.NavroCommand.advertise(commands) : java.util.Set.of();
         if (packet instanceof org.cloudburstmc.protocol.bedrock.packet.StartGamePacket && serverTickTask == null) {
             serverTickTask = client.getPeer().getChannel().eventLoop().scheduleAtFixedRate(this::serverTick,
                     50, 50, java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -542,7 +555,7 @@ public final class ProxySession {
         if (identity != null) { proxy.removeAlertRecipient(identity, alertRecipient);proxy.commands().detach(identity,state); }
         if (serverTickTask != null) serverTickTask.cancel(false);
         if (state.player().getEntityBatchEncoder() != null) state.player().getEntityBatchEncoder().close();
-        else state.player().getLatencyUtil().close();
+        else state.player().getLatencyTracker().close();
         BedrockClientSession current = backend;
         if (current != null && current.isConnected()) {
             current.disconnect("Proxy session closed");
@@ -551,10 +564,10 @@ public final class ProxySession {
 
     private void serverTick() {
         state.placementTick();
-        if (closed.get() || state.player().isExempted() || state.player().usesEstimatedClientState()) return;
-        var latency = state.player().getLatencyUtil();
+        if (closed.get() || state.player().usesEstimatedClientState()) return;
+        var latency = state.player().getLatencyTracker();
         var encoder = state.player().getEntityBatchEncoder();
-        if (latency.sentQueue().isEmpty()) {
+        if (!latency.hasInFlight()) {
             if (encoder != null && encoder.hasPending()) return;
             if (encoder != null) encoder.keepalive();
             return;

@@ -1,6 +1,30 @@
 {
   "identitySources": [
     {
+      "protocol": 282,
+      "version": "1.6.1",
+      "available": true,
+      "sourceRepository": "https://www.minecraft.net/bedrockdedicatedserver",
+      "sourcePath": "live-original-bds/BlockPalette",
+      "sourceVersion": "1.6.1.0",
+      "url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.6.1.0.zip",
+      "sourceSha256": "455a196f6aa422000c7f273c7f155ab59f965aa6a0382a00d82d14c65cfd890d",
+      "encoding": "typed-native-bds-json-gzip",
+      "archiveSha256": "520dabdddd63f5f0f3ac7a722105b090eb6fa89b4c0496b81d851b3127275e00",
+      "binarySha256": "87c33c3f8b046dcd374c830995cfc10ce6cbb1ad285c1491f4985068957ef0b8",
+      "runtimeIdsVerified": true,
+      "evidenceDirectory": "sources/historical-bds/282",
+      "baseHardnessExportAvailable": true,
+      "propertiesSourceSha256": "01565bd78f9dad5dcc890af8d7144222f29948806c15d6ba4ee9d0c05c773022",
+      "nativeLegacyTableAvailable": false,
+      "runtimeOrder": "Captured live original BDS palette order; every native runtime ID verified. Use the actual backend palette for a connection.",
+      "exportFile": "runtime-block-states-282.dat",
+      "stateRows": 4493,
+      "blockNames": 409,
+      "exportSha256": "f0b766976d99de852e84c33dc5f57be4c9cffe36989afd9ed75135a7c2d97d1a",
+      "completeSourceRetained": true
+    },
+    {
       "protocol": 291,
       "version": "1.7.0",
       "available": true,
@@ -1592,7 +1616,7 @@
     },
     {
       "repository": "https://www.minecraft.net/bedrockdedicatedserver",
-      "scope": "Original BDS live block palettes and base hardness for protocols 291, 313, 332, 340, 354, 361, 388, 389, 390, 407, 408, 419, 422, 428",
+      "scope": "Original BDS live block palettes and base hardness for protocols 282, 291, 313, 332, 340, 354, 361, 388, 389, 390, 407, 408, 419, 422, 428",
       "evidenceDirectory": "sources/historical-bds",
       "binaryRedistributed": false
     },

@@ -1,5 +1,4 @@
 package ac.navro.anticheat.collision;
-
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
 import java.util.List;
@@ -31,7 +30,7 @@ public final class ProtocolCollisionSolver {
     public static java.util.Optional<Vec3> configurePreparedDepenetration(
             int protocol, PreparedCollisionProfile.Abi abi, long flags,
             boolean nearbyShapesPresent, Vec3 storedDepths, Vec3 temporaryDepths, int suppressionMask) {
-        var profile = PreparedCollisionStateProfile.forClient(protocol, abi);
+        var profile = PreparedCollisionProfile.StateProfile.forClient(protocol, abi);
         if (profile.isEmpty()
                 || profile.get().mergesStoredDepths() && !finitePrepared(storedDepths)
                 || temporaryDepths != null && !finitePrepared(temporaryDepths))
@@ -106,7 +105,23 @@ public final class ProtocolCollisionSolver {
     }
 
     private static boolean supportsPreparedState(int protocol, PreparedCollisionProfile.Abi abi) {
-        return PreparedCollisionStateProfile.forClient(protocol, abi).isPresent();
+        return PreparedCollisionProfile.StateProfile.forClient(protocol, abi).isPresent();
+    }
+
+
+    private static boolean supportsPreparedArm64Movement(int protocol, PreparedCollisionProfile.Abi abi) {
+        return abi == PreparedCollisionProfile.Abi.ARM64 && switch (protocol) {
+            case 924, 944, 975, 1001, 2168, 2169, 2193, 2225, 2259 -> true;
+            default -> false;
+        };
+    }
+
+
+    private static boolean supportsPreparedMovementCommit(int protocol, PreparedCollisionProfile.Abi abi) {
+        return supportsPreparedArm64Movement(protocol, abi) || abi == PreparedCollisionProfile.Abi.ARMV7 && switch (protocol) {
+            case 649, 662, 671, 685, 712, 729, 748, 766, 776, 786, 800, 818, 819, 827, 859, 898 -> true;
+            default -> false;
+        };
     }
 
 
@@ -124,8 +139,8 @@ public final class ProtocolCollisionSolver {
     public static java.util.Optional<PreparedOrdinaryCommit> solvePreparedOrdinaryCommit(
             int protocol, PreparedCollisionProfile.Abi abi, Vec3 submitted, Box physicalActor,
             List<Box> shapes, List<Box> subBoxes, Vec3 budget) {
-        var stateProfile = PreparedCollisionStateProfile.forClient(protocol, abi);
-        if (stateProfile.isEmpty()
+        var stateProfile = PreparedCollisionProfile.StateProfile.forClient(protocol, abi);
+        if ((stateProfile.isEmpty() && !supportsPreparedMovementCommit(protocol, abi))
                 || !preparedInputs(submitted, physicalActor, shapes, budget)
                 || subBoxes == null) return java.util.Optional.empty();
         for (Box box : subBoxes) if (!finitePrepared(box) || !box.isValid())
@@ -133,7 +148,8 @@ public final class ProtocolCollisionSolver {
         var profile = PreparedCollisionProfile.forClient(protocol, abi).orElseThrow();
         var ordinary = preparedSweep(submitted, physicalActor, shapes, budget, true, profile);
         if (!validPreparedResult(ordinary)
-                || stateProfile.get().checksOrdinaryBounds() && !nativeTerminalHorizontalBounds(ordinary.aabb))
+                || (protocol == 859 || supportsPreparedArm64Movement(protocol, abi) || stateProfile.map(PreparedCollisionProfile.StateProfile::checksOrdinaryBounds).orElse(false))
+                        && !nativeTerminalHorizontalBounds(ordinary.aabb))
             return java.util.Optional.empty();
         var translated = new java.util.ArrayList<Box>(subBoxes.size());
         for (Box box : subBoxes) {
@@ -154,8 +170,14 @@ public final class ProtocolCollisionSolver {
         var result = SweptMovement.clipCollide(stationary, moving, velocity, profile.get().overlap());
         if (!finitePrepared(result.movement) || !finitePrepared(result.depenetratedMovement)
                 || !Float.isFinite(result.overlapDepth)) return java.util.Optional.empty();
+        boolean defaultAxis = supportsPreparedArm64Movement(protocol, abi) || abi == PreparedCollisionProfile.Abi.ARMV7 && switch (protocol) {
+            case 630, 649, 662, 671, 685, 712, 729, 748, 766, 776, 786, 800, 818, 819, 827, 859, 898 -> true;
+            default -> false;
+        };
+        var axis = defaultAxis && result.overlapDepth == 0F
+                ? ac.navro.anticheat.util.math.Direction.Axis.X : result.axis;
         return java.util.Optional.of(new PreparedClip(result.movement, result.depenetratedMovement,
-                result.overlapDepth, result.axis));
+                result.overlapDepth, axis));
     }
 
 
@@ -218,7 +240,8 @@ public final class ProtocolCollisionSolver {
                 budget, false, profile.get());
         if (!validPreparedResult(down)) return java.util.Optional.empty();
         Vec3 candidate = up.movement.add(down.movement);
-        boolean terminalBounds = protocol == 859 || protocol == 860 || protocol == 898;
+        boolean terminalBounds = protocol == 859 || protocol == 860 || protocol == 898
+                || supportsPreparedArm64Movement(protocol, abi);
         if (!finitePrepared(candidate) || terminalBounds && !nativeTerminalHorizontalBounds(down.aabb)
                 || hasTerminalCollision.test(down.aabb)
                 || !AutoStepCandidateMath.improves(ordinary.movement.x, ordinary.movement.z,
@@ -226,6 +249,64 @@ public final class ProtocolCollisionSolver {
             return java.util.Optional.of(retained);
         return java.util.Optional.of(new ResolvedMove(new SweptMovement.MoveResult(
                 candidate, ordinary.overlapDepth, down.aabb), ordinary.overlapDepth));
+    }
+
+
+    public record PreparedStepCommit(ResolvedMove move, List<Box> translatedSubBoxes, boolean accepted) { }
+
+
+
+
+
+
+
+    public static java.util.Optional<PreparedStepCommit> stepPreparedSweptCommit(
+            int protocol, PreparedCollisionProfile.Abi abi, PreparedOrdinaryCommit ordinary,
+            List<Box> stepShapes, Vec3 budget, float step,
+            java.util.function.Predicate<Box> hasTerminalCollision) {
+        if (!supportsPreparedMovementCommit(protocol, abi)
+                || ordinary == null || ordinary.translatedSubBoxes() == null) return java.util.Optional.empty();
+        for (Box box : ordinary.translatedSubBoxes())
+            if (!finitePrepared(box) || !box.isValid()) return java.util.Optional.empty();
+        var attempt = stepPreparedSwept(protocol, abi, ordinary.requested(), ordinary.originalActor(),
+                ordinary.result(), stepShapes, budget, step, hasTerminalCollision);
+        if (attempt.isEmpty()) return java.util.Optional.empty();
+        var resolved = attempt.get();
+        boolean accepted = resolved.result() != ordinary.result();
+        if (!accepted) return java.util.Optional.of(new PreparedStepCommit(resolved,
+                List.copyOf(ordinary.translatedSubBoxes()), false));
+        Vec3 delta = resolved.result().movement.subtract(ordinary.result().movement);
+        if (!finitePrepared(delta)) return java.util.Optional.empty();
+        var translated = new java.util.ArrayList<Box>(ordinary.translatedSubBoxes().size());
+        for (Box box : ordinary.translatedSubBoxes()) {
+            Box moved = box.offset(delta);
+            if (!finitePrepared(moved) || !moved.isValid()) return java.util.Optional.empty();
+            translated.add(moved);
+        }
+        return java.util.Optional.of(new PreparedStepCommit(resolved, List.copyOf(translated), true));
+    }
+
+
+    public record PreparedAutoStepCommit(PreparedStepCommit components,
+            boolean hasAutoStepped, boolean addHasAutoStepped) { }
+
+
+
+
+
+
+
+    public static java.util.Optional<PreparedAutoStepCommit> stepPreparedSweptCommitWithTag(
+            int protocol, PreparedCollisionProfile.Abi abi, PreparedOrdinaryCommit ordinary,
+            List<Box> stepShapes, Vec3 budget, float step,
+            java.util.function.Predicate<Box> hasTerminalCollision, boolean hadAutoStepped) {
+        if (!supportsPreparedArm64Movement(protocol, abi)
+                && (abi != PreparedCollisionProfile.Abi.ARMV7
+                    || protocol != 818 && protocol != 819 && protocol != 827 && protocol != 859 && protocol != 898))
+            return java.util.Optional.empty();
+        return stepPreparedSweptCommit(protocol, abi, ordinary, stepShapes, budget, step,
+                hasTerminalCollision).map(commit -> new PreparedAutoStepCommit(commit,
+                        hadAutoStepped || commit.accepted(), !hadAutoStepped && commit.accepted()));
     }
 
     private static SweptMovement.MoveResult preparedSweep(Vec3 movement, Box actor,
@@ -265,6 +346,9 @@ public final class ProtocolCollisionSolver {
 
     public static SweptMovement.MoveResult solve(int protocol, Vec3 movement, Box actor,
                                                  List<Box> shapes, Vec3 maxDepenetration, boolean yxz) {
+        if (HistoricalPlayerCollisionSolver.supports(protocol)) {
+            return HistoricalPlayerCollisionSolver.solve(protocol, movement, actor, shapes, yxz);
+        }
         if (HistoricalActorCollisionSolver.usesFiniteAxisLimit(protocol)) {
             Vec3 submitted = CollisionQuery.clamp(protocol, movement);
             if (HistoricalActorCollisionSolver.supports(protocol)) {
@@ -274,12 +358,7 @@ public final class ProtocolCollisionSolver {
             return yxz ? SweptMovement.computeYXZMoveWithDepenetration(submitted, actor, shapes, maxDepenetration)
                     : SweptMovement.computeMoveWithDepenetration(new Vec3[]{submitted}, actor, shapes, maxDepenetration);
         }
-        if (protocol == 313) {
-            Vec3 submitted = CollisionQuery.clamp(protocol, movement);
-            return yxz ? SweptMovement.computeYXZMoveWithDepenetration(submitted, actor, shapes, maxDepenetration)
-                    : SweptMovement.computeMoveWithDepenetration(new Vec3[]{submitted}, actor, shapes, maxDepenetration);
-        }
-        return protocol == 291 ? LegacyCollisionSolver.solve(movement, actor, shapes, maxDepenetration, yxz)
+        return LegacyCollisionSolver.supports(protocol) ? LegacyCollisionSolver.solve(movement, actor, shapes, maxDepenetration, yxz)
                 : solve(movement, actor, shapes, maxDepenetration, yxz);
     }
 
@@ -292,13 +371,17 @@ public final class ProtocolCollisionSolver {
     public static ResolvedMove solveResolvedDetailed(int protocol, Vec3 movement, Box actor,
                                                      List<Box> shapes, Vec3 maxDepenetration,
                                                      float step, boolean canStep, boolean resolveOverlaps) {
+        if (HistoricalPlayerCollisionSolver.supports(protocol)) {
+            return solveHistoricalPlayer(protocol, movement, actor, shapes, step, canStep, false,
+                    query -> shapes, box -> hasCollision(box, shapes));
+        }
         if (HistoricalActorCollisionSolver.supports(protocol)) {
             Vec3 submitted = CollisionQuery.clamp(protocol, movement);
             var historical = HistoricalActorCollisionSolver.solveWithoutOverlaps(protocol, submitted, actor,
                     shapes, step, canStep, box -> shapes, box -> hasCollision(box, shapes));
             if (historical.isPresent()) return historical.get();
         }
-        if (protocol != 291) return solveResolvedWithInput(CollisionQuery.clamp(protocol, movement), actor,
+        if (!LegacyCollisionSolver.supports(protocol)) return solveResolvedWithInput(CollisionQuery.clamp(protocol, movement), actor,
                 shapes, maxDepenetration, step, canStep, resolveOverlaps);
         var result = LegacyCollisionSolver.solveResolvedDetailed(movement, actor, shapes,
                 maxDepenetration, step, canStep);
@@ -310,13 +393,17 @@ public final class ProtocolCollisionSolver {
                                                      float step, boolean canStep, boolean resolveOverlaps,
                                                      java.util.function.Function<Box, List<Box>> stepShapeQuery,
                                                      java.util.function.Predicate<Box> hasTerminalCollision) {
+        if (HistoricalPlayerCollisionSolver.supports(protocol)) {
+            return solveHistoricalPlayer(protocol, movement, actor, shapes, step, canStep, false,
+                    stepShapeQuery, hasTerminalCollision);
+        }
         if (HistoricalActorCollisionSolver.supports(protocol)) {
             Vec3 submitted = CollisionQuery.clamp(protocol, movement);
             var historical = HistoricalActorCollisionSolver.solveWithoutOverlaps(protocol, submitted, actor,
                     shapes, step, canStep, stepShapeQuery, hasTerminalCollision);
             if (historical.isPresent()) return historical.get();
         }
-        if (protocol != 291) return solveResolvedWithInput(CollisionQuery.clamp(protocol, movement), actor,
+        if (!LegacyCollisionSolver.supports(protocol)) return solveResolvedWithInput(CollisionQuery.clamp(protocol, movement), actor,
                 shapes, maxDepenetration, step, canStep, resolveOverlaps);
         var result = LegacyCollisionSolver.solveResolvedDetailed(movement, actor, shapes,
                 maxDepenetration, step, canStep, false, stepShapeQuery, hasTerminalCollision);
@@ -332,6 +419,15 @@ public final class ProtocolCollisionSolver {
     }
 
 
+    public static ResolvedMove solveHistoricalPlayer(int protocol, Vec3 movement, Box actor,
+            List<Box> shapes, float step, boolean canStep, boolean suppressOverlapResolution,
+            java.util.function.Function<Box, List<Box>> stepShapeQuery,
+            java.util.function.Predicate<Box> hasTerminalCollision) {
+        var result = HistoricalPlayerCollisionSolver.solveResolved(protocol, movement, actor, shapes,
+                step, canStep, suppressOverlapResolution, stepShapeQuery, hasTerminalCollision);
+        return new ResolvedMove(result.result(), result.ordinaryOverlapDepth(), result.stepTrace(), result.ordinaryDepths());
+    }
+
     public static SweptMovement.MoveResult solveResolved(Vec3 movement, Box actor,
                                                          List<Box> shapes, Vec3 maxDepenetration,
                                                          float step, boolean canStep) {
@@ -346,7 +442,12 @@ public final class ProtocolCollisionSolver {
 
 
     public record ResolvedMove(SweptMovement.MoveResult result, float ordinaryOverlapDepth,
-                               LegacyCollisionSolver.StepTrace historicalStepTrace) {
+                               LegacyCollisionSolver.StepTrace historicalStepTrace,
+                               HistoricalActorCollisionSolver.AxisDepths ordinaryDepths) {
+        public ResolvedMove(SweptMovement.MoveResult result, float ordinaryOverlapDepth,
+                            LegacyCollisionSolver.StepTrace historicalStepTrace) {
+            this(result, ordinaryOverlapDepth, historicalStepTrace, null);
+        }
         public ResolvedMove(SweptMovement.MoveResult result, float ordinaryOverlapDepth) {
             this(result, ordinaryOverlapDepth, null);
         }

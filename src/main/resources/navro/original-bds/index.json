@@ -1,5 +1,11 @@
 [
   {
+    "protocol": 282,
+    "stateRows": 4493,
+    "sha256": "01565bd78f9dad5dcc890af8d7144222f29948806c15d6ba4ee9d0c05c773022",
+    "binarySha256": "87c33c3f8b046dcd374c830995cfc10ce6cbb1ad285c1491f4985068957ef0b8"
+  },
+  {
     "protocol": 291,
     "stateRows": 4493,
     "sha256": "aca634335968326c89eaefd5c2354fdc2d57ce2bdd99efd5643e80eaac8e2ee1",
@@ -394,5 +400,11 @@
     "stateRows": 23960,
     "sha256": "70ff5f41a0a8f783b4956cb83e0bc7721f6916738f41507130abd3bcfe26c80e",
     "binarySha256": "dc9b3c566a014cf53930eb1b54c6b599a99a81cc32c68aba06a5d73a0fd63179"
+  },
+  {
+    "protocol": 2259,
+    "stateRows": 25047,
+    "sha256": "0795ce672771523cb25c18558485e546fd4828aba06819ec3163d360de8ac667",
+    "binarySha256": "99974bcda94f033a3b715e159a2b6b55da684a9fbe2eb9dfec1d4506f5ed46d7"
   }
 ]

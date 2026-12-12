@@ -93,4 +93,16 @@ public class CuboidBlockIterator {
 		result.historicalOrder = true;
 		return result;
 	}
+
+
+	public static CuboidBlockIterator historical(final Box box, int minY, int maxY) {
+		int startY = Math.max(minY, (int) Math.floor(box.minY - 1.0F));
+		int endY = Math.min(maxY, (int) Math.floor(box.maxY + 1.0F));
+		CuboidBlockIterator result = new CuboidBlockIterator(
+				(int) Math.floor(box.minX - 1.0F), startY, (int) Math.floor(box.minZ - 1.0F),
+				(int) Math.floor(box.maxX + 1.0F), Math.max(startY - 1, endY),
+				(int) Math.floor(box.maxZ + 1.0F));
+		result.historicalOrder = true;
+		return result;
+	}
 }

@@ -77,13 +77,13 @@ class Session:
 
     def answer(self, sdp):
         options = candidates(sdp)
-
-
+        
+        
         target = next((p for p in options if p[0] == self.owner.backend_ip), None)
         if target is None:
-
-
-
+            
+            
+            
             for option in options:
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as check:
                     try:
@@ -125,8 +125,8 @@ class Session:
                             continue
                         if self.backend_peer is not None and source != self.backend_peer:
                             continue
-
-
+                        
+                        
                         if self.peer is None:
                             self.pending.append(data)
                         else:
@@ -232,8 +232,8 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, OSError) as error:
             self.send_error(400, str(error))
             return
-
-
+        
+        
         self.forward(rewritten, session)
 
     def forward(self, body, session=None):

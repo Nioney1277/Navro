@@ -1,7 +1,6 @@
 package ac.navro.proxy.nethernet;
-
-import ac.navro.proxy.common.data.block.NetworkBlockStateRegistry.RuntimePalette;
-import ac.navro.proxy.common.data.block.NetworkBlockStateRegistry;
+import ac.navro.anticheat.data.block.NetworkBlockStateRegistry;
+import ac.navro.anticheat.data.block.NetworkBlockStateRegistry.RuntimePalette;
 import com.google.gson.Gson;
 import java.io.*;
 import java.net.*;
@@ -69,9 +68,9 @@ public final class NetherNetInspectServer {
             }
         }
         ac.navro.proxy.network.protocol.SupportedCodecs.forProtocol(2225);
-        ac.navro.proxy.common.data.inventory.NativePredictionItems.initialize();
+        ac.navro.anticheat.data.inventory.NativePredictionItems.initialize();
         NetherNetAlerts.configure(smoothSetback);
-        ac.navro.proxy.service.command.ConsoleCommands.start(NetherNetAlerts.commands(),NetherNetAlerts.ALERTS);
+        ac.navro.proxy.command.ConsoleCommands.start(NetherNetAlerts.commands(),NetherNetAlerts.ALERTS);
         final var selectedBackend = backendType;
         final boolean selectedSmoothSetback = smoothSetback;
         final boolean restrictCommandTable = operatorCommandTable;
@@ -174,17 +173,27 @@ public final class NetherNetInspectServer {
             }
         }catch(Exception|LinkageError e){
 
-            var trace=new java.util.ArrayList<String>();
-            for(Throwable cause=e;cause!=null&&trace.size()<24;cause=cause.getCause()){
-                trace.add(cause.getClass().getSimpleName());
-                for(var frame:cause.getStackTrace()){
-                    if(trace.size()>=24)break;
-                    trace.add(frame.getClassName()+"."+frame.getMethodName()+":"+frame.getLineNumber());
-                }
-            }
-            System.out.println(gson.toJson(Map.of("event","nethernet_session_error","type",e.getClass().getSimpleName(),
-                    "detail",e instanceof IOException?String.valueOf(e.getMessage()):"Native packet decode or identity validation failed","trace",trace)));
+            System.out.println(gson.toJson(sessionError(e)));
         }
+    }
+
+    static Map<String,Object> sessionError(Throwable error) {
+        var trace=new java.util.ArrayList<String>();
+        var causes=new java.util.ArrayList<Map<String,String>>();
+        Set<Throwable> seen=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for(Throwable cause=error;cause!=null&&causes.size()<8&&seen.add(cause);cause=cause.getCause()) {
+            String message=String.valueOf(cause.getMessage());
+            if(message.length()>512)message=message.substring(0,512);
+            causes.add(Map.of("type",cause.getClass().getSimpleName(),"message",message));
+            if(trace.size()<24)trace.add(cause.getClass().getSimpleName());
+            for(var frame:cause.getStackTrace()) {
+                if(trace.size()>=24)break;
+                trace.add(frame.getClassName()+"."+frame.getMethodName()+":"+frame.getLineNumber());
+            }
+        }
+        return Map.of("event","nethernet_session_error","type",error.getClass().getSimpleName(),
+                "detail",error instanceof IOException?causes.get(0).get("message"):"Native packet decode or identity validation failed",
+                "trace",trace,"causes",causes);
     }
 
     static List<BridgeBatch> readBridgeGroup(DataInputStream in,int count)throws IOException{

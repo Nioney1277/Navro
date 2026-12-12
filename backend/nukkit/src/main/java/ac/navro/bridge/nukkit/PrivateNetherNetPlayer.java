@@ -8,14 +8,6 @@ import cn.nukkit.network.protocol.LoginPacket;
 import cn.nukkit.utils.Binary;
 import cn.nukkit.utils.BinaryStream;
 import cn.nukkit.utils.LoginChainData;
-import com.google.gson.JsonParser;
-import org.cloudburstmc.netty.util.nethernet.TransportIdentityBinding;
-import org.jose4j.jwa.AlgorithmConstraints;
-import org.jose4j.jwt.JwtClaims;
-import org.jose4j.jwt.consumer.JwtConsumerBuilder;
-import org.cloudburstmc.netty.util.nethernet.PlayerInfo;
-import org.cloudburstmc.netty.channel.nethernet.NetherNetChildChannel;
-
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
@@ -23,6 +15,12 @@ import java.security.KeyFactory;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.UUID;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetChildChannel;
+import org.cloudburstmc.netty.util.nethernet.PlayerInfo;
+import org.cloudburstmc.netty.util.nethernet.TransportIdentityBinding;
+import org.jose4j.jwa.AlgorithmConstraints;
+import org.jose4j.jwt.JwtClaims;
+import org.jose4j.jwt.consumer.JwtConsumerBuilder;
 
 
 public class PrivateNetherNetPlayer extends Player {

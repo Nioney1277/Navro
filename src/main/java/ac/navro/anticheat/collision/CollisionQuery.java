@@ -14,7 +14,7 @@ public final class CollisionQuery {
 
 
     public static Vec3 clamp(int protocol, Vec3 movement) {
-        if (protocol == 291 || (protocol == 313 || HistoricalActorCollisionSolver.usesFiniteAxisLimit(protocol))
+        if (LegacyCollisionSolver.supports(protocol) || (HistoricalPlayerCollisionSolver.supports(protocol) || HistoricalActorCollisionSolver.usesFiniteAxisLimit(protocol))
                 && Float.isFinite(movement.x)
                 && Float.isFinite(movement.y) && Float.isFinite(movement.z))
             return LegacyCollisionSolver.bounded(movement);

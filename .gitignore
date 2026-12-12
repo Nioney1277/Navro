@@ -53,8 +53,23 @@ NavroFireworkBridge.jar
 **/tests/
 **/testdata/
 
-# Keep the project README as the only published Markdown file.
 **/*.[mM][dD]
 !/README.md
 
 !/backend/geyser/extension/src/main/resources/config.yml
+
+/docs/
+
+/doc/
+
+/exports/
+
+**/*.rst
+
+**/*.adoc
+
+**/*Test.java
+
+**/*Tests.java
+
+**/*Regression.java

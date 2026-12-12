@@ -1,14 +1,13 @@
 package ac.navro.proxy.nethernet;
-
-import ac.navro.proxy.service.command.NavroCommand;
-import ac.navro.proxy.common.data.block.NetworkBlockStateRegistry.RuntimePalette;
-import ac.navro.proxy.network.listener.PacketListener;
-import ac.navro.proxy.network.packets.other.NetworkLatencyPackets;
-import ac.navro.proxy.network.packets.server.ServerChunkPackets;
-import ac.navro.proxy.service.permission.ProtocolPermissions;
+import ac.navro.anticheat.data.block.NetworkBlockStateRegistry.RuntimePalette;
+import ac.navro.anticheat.packets.other.NetworkLatencyPackets;
+import ac.navro.anticheat.packets.other.PacketCheckRunner;
+import ac.navro.anticheat.packets.server.ServerChunkPackets;
+import ac.navro.anticheat.player.PlayerSession;
+import ac.navro.proxy.command.NavroCommand;
 import ac.navro.proxy.network.protocol.ProtocolDefinitions;
 import ac.navro.proxy.network.protocol.SupportedCodecs;
-import ac.navro.proxy.network.session.SessionState;
+import ac.navro.proxy.permission.ProtocolPermissions;
 import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
 import java.io.*;
@@ -16,7 +15,6 @@ import java.net.InetAddress;
 import java.security.*;
 import java.security.PrivateKey;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.zip.*;
 import org.cloudburstmc.protocol.bedrock.codec.*;
@@ -28,17 +26,21 @@ import org.cloudburstmc.protocol.common.util.VarInts;
 
 public final class NetherNetBatchSession implements AutoCloseable {
     public static final int MAX_BATCH=16*1024*1024;
-    private static final AtomicLong MARKER=new AtomicLong(700_000_000L);
     public record Result(byte[] forwarded,List<byte[]> clientbound,List<byte[]> backendbound,
                          List<String> packets,boolean authenticated) { }
-    private final SessionState state;
+    private final PlayerSession state;
     private final ac.navro.proxy.network.backend.bds.BdsCorrectionAcknowledgments correctionAcknowledgments = new ac.navro.proxy.network.backend.bds.BdsCorrectionAcknowledgments();
     private final ProtocolDefinitions definitions=new ProtocolDefinitions();
     private final ProtocolPermissions permissions=new ProtocolPermissions();
-    private final List<Runnable> pending=new ArrayList<>();
-    private final ac.navro.proxy.common.util.EstimatedStateQueue localEstimates =
-            new ac.navro.proxy.common.util.EstimatedStateQueue();
-    private final List<byte[]> clientQueue=new ArrayList<>(),backendQueue=new ArrayList<>();
+    private final ac.navro.anticheat.ack.BatchAcknowledgmentTransport acknowledgments =
+            new ac.navro.anticheat.ack.BatchAcknowledgmentTransport();
+    private final Map<BedrockPacket, List<Runnable>> staged = new IdentityHashMap<>();
+    private record ClientBatch(byte[] payload, List<Runnable> acknowledgments) { }
+    private record PublishedMarker(long id, boolean ours, List<Runnable> acknowledgments) { }
+    private final List<ClientBatch> clientQueue = new ArrayList<>();
+    private final ac.navro.anticheat.ack.EstimatedStateQueue localEstimates =
+            new ac.navro.anticheat.ack.EstimatedStateQueue();
+    private final List<byte[]> backendQueue=new ArrayList<>();
     private final java.util.Queue<String> messages=new java.util.concurrent.ConcurrentLinkedQueue<>();
     private final java.util.Queue<BedrockPacket> backendSyncQueue=new java.util.concurrent.ConcurrentLinkedQueue<>();
     private final PublicKey transportKey;
@@ -57,6 +59,7 @@ public final class NetherNetBatchSession implements AutoCloseable {
     private final InetAddress forwardedPeer;
     private final boolean detect;
     private BedrockCodec codec;
+    private BedrockCodec backendCodec;
     private final ac.navro.proxy.network.protocol.LoginChainValidator loginChainValidator = EncryptionUtils::validatePayload;
     private Map<Integer, RuntimePalette> runtimePalettes = Map.of();
     private BedrockCodecHelper clientHelper,backendHelper;
@@ -118,16 +121,20 @@ public final class NetherNetBatchSession implements AutoCloseable {
         this.backendProxySigningKey = backendProxySigningKey;
         this.rakNetEncryption = rakNetBackend
                 ? new ac.navro.proxy.network.protocol.RakNetBackendEncryption(backendProxySigningKey) : null;
-        this.state = new SessionState(backendType);
+        this.state = new PlayerSession(backendType);
         state.setSmoothSetback(smoothSetback);
         this.transportKey=transportKey;this.backendKey=backendKey;this.detect=detect;
         state.setDetectionEnabled(detect);
-        if (backendStateSync || detect && NetherNetAlerts.commands().commandSource()==ac.navro.proxy.service.config.CommandSource.BRIDGE)
+        if (backendStateSync || detect && NetherNetAlerts.commands().commandSource()==ac.navro.anticheat.config.CommandSource.BRIDGE)
             state.setBackendSyncTransport(backendSyncQueue::add);
         if (backendType == ac.navro.proxy.network.protocol.BackendType.BDS)
             state.setBdsCorrectionAcknowledgmentDispatcher(correctionAcknowledgments::defer);
-        state.player().setTransportAcknowledgment((packet,task)->pending.add(task));
-        state.player().setPendingEstimatedState(() -> pending.stream().anyMatch(ac.navro.proxy.common.util.EstimatedStateUpdate::blocksInput)
+        state.player().setTransportAcknowledgment((packet,task)-> {
+            if (state.player().usesEstimatedClientState()) acknowledgments.markPending(task);
+            else staged.computeIfAbsent(packet, ignored -> new ArrayList<>()).add(task);
+        });
+        state.player().setPendingEstimatedState(() -> acknowledgments.snapshotPending().stream().anyMatch(ac.navro.anticheat.ack.EstimatedStateUpdate::blocksInput)
+                || clientQueue.stream().flatMap(entry -> entry.acknowledgments().stream()).anyMatch(ac.navro.anticheat.ack.EstimatedStateUpdate::blocksInput)
                 || localEstimates.hasPendingEstimatedState());
         if(detect){
             state.player().setFormattedAlertSink(message -> {
@@ -155,7 +162,11 @@ public final class NetherNetBatchSession implements AutoCloseable {
                         for(var packet:packets) {
                             byte[] frame=encodeFrame(packet);VarInts.writeUnsignedInt(batch,frame.length);batch.writeBytes(frame);
                         }
-                        byte[] bytes=new byte[batch.readableBytes()];batch.readBytes(bytes);clientQueue.add(wrapPayload(bytes,false));
+                        byte[] bytes=new byte[batch.readableBytes()];batch.readBytes(bytes);
+                        var tasks = new ArrayList<Runnable>();
+                        for (var packet : packets) tasks.addAll(takeAcknowledgments(packet));
+                        if (state.player().usesEstimatedClientState()) tasks.addAll(acknowledgments.drainPending());
+                        clientQueue.add(new ClientBatch(bytes, List.copyOf(tasks)));
                     } finally {batch.release();}
                 } catch(Exception e) {throw new IllegalStateException("Cannot encode NetherNet vehicle hard reset",e);}
                 return true;
@@ -166,15 +177,15 @@ public final class NetherNetBatchSession implements AutoCloseable {
             });
             state.player().setTimerTeleport(()->state.teleports().teleport(state.teleports().getLastKnowValid()));
             state.setClientStateCorrectionTransport(this::queueClient);
-            state.setBlockCorrectionTransport((position,blocks)->ac.navro.proxy.common.util.block.BlockUtil.restoreCorrectBlock(
+            state.setBlockCorrectionTransport((position,blocks)->ac.navro.anticheat.util.block.BlockUtil.restoreCorrectBlock(
                     packet->{state.onProxyBlockCorrection(packet);queueClient(packet);},position,
                     definitions.blockDefinition(blocks.layerZero()),definitions.blockDefinition(blocks.layerOne())));
-            state.placementPipeline().setTransports(packet->{
+            state.blockPlacementHandler().setTransports(packet->{
                 state.onClientPacketForwarded(packet);queueBackend(packet);return true;
             },this::queueClient);
-            state.player().setWorldDiagnostics(new ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics(
+            state.player().setWorldDiagnostics(new ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics(
                     state.player(),state.world(),UUID.randomUUID().toString(),
-                    ac.navro.proxy.common.diagnostics.WorldCollisionDiagnostics.fileSink()));
+                    ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.fileSink()));
         }
     }
     static NetherNetBatchSession forRakNetFrontend(KeyPair backendKey,
@@ -185,7 +196,7 @@ public final class NetherNetBatchSession implements AutoCloseable {
     }
 
     private boolean ready(){return !closed&&codec!=null&&state.player().runtimeId()>=0;}
-    public SessionState state(){return state;}
+    public PlayerSession state(){return state;}
     public Map<String,Long> counts(){return Map.copyOf(counts);}
     public boolean authenticated(){return authenticated;}
     public String backendDisconnect(){return backendDisconnect;}
@@ -197,7 +208,7 @@ public final class NetherNetBatchSession implements AutoCloseable {
     }
     void prepareLegacyProtocol(ConnectionBatchSession.Initial initial) throws IOException {
         if (codec != null || initial.encoding()==ConnectionBatchSession.Encoding.PREFIXED
-                || !ac.navro.proxy.network.packets.input.legacy.LegacyMovePlayerPackets.supportsObservations(initial.protocol()))
+                || !ac.navro.anticheat.packets.input.legacy.LegacyMovePlayerPackets.supportsObservations(initial.protocol()))
             throw new IOException("Unsupported or already initialized legacy detection protocol");
         legacyFrontendEncoding = initial.encoding();
         legacyBackendEncoding = rakNetEncryption != null
@@ -208,11 +219,12 @@ public final class NetherNetBatchSession implements AutoCloseable {
     private void installProtocol(int version, BedrockCodec selected) throws IOException {
         if(selected==null)throw new IOException("Unsupported NetherNet Bedrock protocol "+version);
         codec=selected;
+        backendCodec=SupportedCodecs.forBackend(version,state.backendType());
         definitions.setProtocolVersion(version);
         state.setProtocolVersion(version);state.player().setProtocolVersion(version);
         state.player().configureClientSynchronization();
         state.setRuntimeBlockPalette(runtimePalettes.get(version));
-        clientHelper=codec.createHelper();backendHelper=codec.createHelper();
+        clientHelper=codec.createHelper();backendHelper=backendCodec.createHelper();
         definitions.configure(clientHelper,false);definitions.configure(backendHelper,true);
     }
     public Result process(boolean backend,byte[] batch)throws Exception{
@@ -230,6 +242,10 @@ public final class NetherNetBatchSession implements AutoCloseable {
         byte[] payload=legacyFrontendEncoding==null?unpack(batch):ConnectionBatchSession.unpack(batch,backend?legacyBackendEncoding:legacyFrontendEncoding);
         var stream=Unpooled.wrappedBuffer(payload);var kept=Unpooled.buffer();
         var names=new ArrayList<String>();boolean changed=false;
+        boolean gameData = false;
+        var batchAcknowledgments = new ArrayList<Runnable>();
+        var publications = new ArrayList<PublishedMarker>();
+        var localPublications = new ArrayList<List<Runnable>>();
         byte[] forwarded;
         try{
             while(stream.isReadable()){
@@ -244,7 +260,7 @@ public final class NetherNetBatchSession implements AutoCloseable {
                     if(backend||id!=193||frame.readableBytes()!=4)throw new IOException("Expected RequestNetworkSettings first");
                     protocol(frame.getInt(frame.readerIndex()));
                 }
-                var packet=codec.tryDecode(backend?backendHelper:clientHelper,frame,id);
+                var packet=(backend?backendCodec:codec).tryDecode(backend?backendHelper:clientHelper,frame,id);
                 try{
                     if(frame.isReadable())throw new IOException("Trailing bytes in "+packet.getClass().getSimpleName());
                     names.add(packet.getClass().getSimpleName());
@@ -264,7 +280,8 @@ public final class NetherNetBatchSession implements AutoCloseable {
                     }else if (!backend && !authenticated
                             && !(packet instanceof LoginPacket) && !(packet instanceof RequestNetworkSettingsPacket)) {
                         throw new IOException("Game packet received before authenticated frontend login completed");
-                    }else if(ac.navro.proxy.network.backend.BackendStateSync.privatePacket(packet)) {
+                    }else if(ac.navro.proxy.network.backend.BackendStateSync.privatePacket(packet)
+                            || ac.navro.proxy.network.protocol.BackendBridgeCodec.unsupportedClientPacket(codec,packet)) {
                         if(backend)state.consumeBackendSync(packet);
                         keep=false;
                     }else if (backend && rakNetEncryption != null && packet instanceof ServerToClientHandshakePacket handshake) {
@@ -294,9 +311,13 @@ public final class NetherNetBatchSession implements AutoCloseable {
                                 throw new IOException("NetherNet adapter requires ZLIB compression");
                             compressed=true;
                         }
-                        if(packet instanceof NetworkStackLatencyPacket latency)NetworkLatencyPackets.onPacketSend(state.player(),latency);
+                        if (packet instanceof NetworkStackLatencyPacket latency
+                                && ac.navro.proxy.network.protocol.ClientSynchronization.supportsResponseBarrier(state.player().protocolVersion())
+                                && ac.navro.proxy.network.protocol.ClientSynchronization.isLatencyBarrier(state.player().protocolVersion(), latency.isFromServer())) {
+                            latency.setFromServer(true);
+                        }
                         definitions.observeBackend(packet);
-                        PacketListener.onPacketSent(state.player(),packet);
+                        PacketCheckRunner.onPacketSent(state.player(),packet);
                         state.observeBackend(packet);state.onBackendPacketQueued(packet);
                         commandTableUpdate = observeCommandPermissions(packet);
                         if (packet instanceof AvailableCommandsPacket commands) {
@@ -310,7 +331,7 @@ public final class NetherNetBatchSession implements AutoCloseable {
                         }
                         if(keep&&(packet instanceof NetworkStackLatencyPacket||detect&&(
                                 packet instanceof AvailableCommandsPacket && state.proxyCommands()
-                                ||ac.navro.proxy.prediction.vehicle.BoatParameters.boatPacket(state,packet)
+                                ||ac.navro.anticheat.prediction.vehicle.BoatParameters.boatPacket(state,packet)
                                 ||state.vehicleHardSetback().guardingMounts()&&(packet instanceof AddEntityPacket||packet instanceof AddPlayerPacket)
                                 ||
                                 packet instanceof MovePlayerPacket move&&move.getRuntimeEntityId()==state.player().runtimeId()
@@ -365,7 +386,16 @@ public final class NetherNetBatchSession implements AutoCloseable {
                     }
                 }finally{ReferenceCountUtil.safeRelease(packet);}
                 if(replacement!=null)changed=true;
-                if(!keep){changed=true;continue;}
+                if(!keep){staged.remove(packet);changed=true;continue;}
+                if (backend) {
+                    batchAcknowledgments.addAll(takeAcknowledgments(packet));
+                    if (packet instanceof NetworkStackLatencyPacket latency) {
+                        if (ac.navro.proxy.network.protocol.ClientSynchronization.supportsResponseBarrier(state.player().protocolVersion())
+                                && ac.navro.proxy.network.protocol.ClientSynchronization.isLatencyBarrier(state.player().protocolVersion(), latency.isFromServer())) {
+                            publications.add(new PublishedMarker(NetworkLatencyPackets.sentId(state.player(), latency.getTimestamp()), false, List.of()));
+                        }
+                    } else gameData = true;
+                }
                 if(!backend&&(detect||rakNetEncryption!=null&&packet instanceof LoginPacket)){
 
 
@@ -384,6 +414,16 @@ public final class NetherNetBatchSession implements AutoCloseable {
             }
             if(state.player().disconnectRequested())backendQueue.clear();
             correctionAcknowledgments.commit();
+            if (backend && ready() && (gameData || !batchAcknowledgments.isEmpty() || acknowledgments.hasPending())) {
+                for (var acknowledgment : batchAcknowledgments) acknowledgments.markPending(acknowledgment);
+                batchAcknowledgments = new ArrayList<>(acknowledgments.drainPending());
+                if (state.player().usesEstimatedClientState()) {
+                    if (!batchAcknowledgments.isEmpty()) localPublications.add(List.copyOf(batchAcknowledgments));
+                } else {
+                    appendClosingMarker(kept, batchAcknowledgments, publications);
+                    changed = true;
+                }
+            }
             if(!changed && (legacyFrontendEncoding==null || legacyFrontendEncoding==legacyBackendEncoding))forwarded=batch;
             else if(!kept.isReadable())forwarded=null;
             else forwarded=wrapPayload(io.netty.buffer.ByteBufUtil.getBytes(kept),!backend);
@@ -395,8 +435,14 @@ public final class NetherNetBatchSession implements AutoCloseable {
         }
         if (!backend && forwarded != null && rakNetCipher != null)
             forwarded = rakNetCipher.encrypt(forwarded);
-        return flush(forwarded,names,false);
+        return flush(forwarded,names,false, publications, localPublications);
     }
+    private void sendDebugMessage(String message) {
+        if(state.proxyCommands()) {
+            if(NetherNetAlerts.PERMISSIONS.hasPermission(identity,"navro.debug",permissions.isOperator()))sendMessage(message);
+        } else state.backendSync().sendDebugMessage(message);
+    }
+
     private void sendProxyAlert(String message) { if(state.proxyCommands())sendMessage(message); }
 
     private byte[] observeCommandPermissions(BedrockPacket packet) throws Exception {
@@ -431,33 +477,66 @@ public final class NetherNetBatchSession implements AutoCloseable {
         if(state.player().disconnectRequested())throw new IOException("Player disconnected by Navro punishment");
         if(detect&&authenticated&&ready()) state.placementTick();
         if(detect&&authenticated&&ready()&&!state.player().usesEstimatedClientState()) {
-            var oldest=state.player().getLatencyUtil().sentQueue().peekFirst();long now=System.currentTimeMillis();
-            if(oldest!=null&&now-oldest.ms()>state.maxLatencyWait()
-                    &&now-state.player().getLatencyUtil().prevAcceptedTime>state.maxLatencyWait())
+            var latency = state.player().getLatencyTracker();
+            if(latency.hasInFlight() && System.currentTimeMillis()-latency.prevAcceptedTime>state.maxLatencyWait())
                 state.player().requestDisconnect(state.configuredMessage("disconnect-timeout",Map.of()));
         }
-        return flush(null,List.of(),detect&&authenticated&&ready()&&state.player().getLatencyUtil().sentQueue().isEmpty());
+        boolean keepalive = detect && authenticated && ready()
+                && !state.player().getLatencyTracker().hasInFlight()
+                && !acknowledgments.hasPending() && clientQueue.isEmpty();
+        return flush(null,List.of(),keepalive, new ArrayList<>(), new ArrayList<>());
     }
-    private Result flush(byte[] forwarded,List<String> names,boolean keepalive)throws Exception{
-        List<Runnable> localTasks = List.of();
-        var extra=new ArrayList<>(clientQueue);clientQueue.clear();
-        for(String message;(message=messages.poll())!=null;){
-            var packet=new TextPacket();packet.setType(TextPacket.Type.RAW);packet.setMessage(message);packet.setNeedsTranslation(false);
-            packet.setSourceName("");packet.setXuid("");packet.setPlatformChatId("");extra.add(encode(packet));
-        }
-        if(!state.player().disconnectRequested()&&codec!=null&&(!rakNetFrontend||authenticated)
-                &&(!pending.isEmpty()||!extra.isEmpty()||keepalive)){
-            var tasks=List.copyOf(pending);pending.clear();
-            long id=MARKER.updateAndGet(v->v>=999_000_000L?700_000_000L:v+1);
-            if (state.player().usesEstimatedClientState()) {
+    private List<Runnable> takeAcknowledgments(BedrockPacket packet) {
+        var tasks = staged.remove(packet);
+        return tasks == null ? List.of() : tasks;
+    }
+
+    private void appendClosingMarker(io.netty.buffer.ByteBuf payload, List<Runnable> tasks,
+                                     List<PublishedMarker> publications) throws Exception {
+        long id = ac.navro.anticheat.ack.BatchAcknowledgmentTransport.nextId();
+        var marker = new NetworkStackLatencyPacket();
+        marker.setTimestamp(NetworkLatencyPackets.wireTimestamp(state.player(), id));
+        marker.setFromServer(true);
+        byte[] frame = encodeFrame(marker);
+        VarInts.writeUnsignedInt(payload, frame.length);
+        payload.writeBytes(frame);
+        publications.add(new PublishedMarker(id, true, List.copyOf(tasks)));
+    }
+
+    private Result flush(byte[] forwarded, List<String> names, boolean keepalive,
+                         List<PublishedMarker> publications, List<List<Runnable>> localPublications) throws Exception {
+        var extra = new ArrayList<byte[]>();
+        var payload = Unpooled.buffer();
+        try {
+            var tasks = new ArrayList<Runnable>();
 
 
-                localTasks = tasks;
-            } else {
-                state.player().getLatencyUtil().queue(id,true,()->tasks.forEach(Runnable::run));
-                var marker=new NetworkStackLatencyPacket();marker.setTimestamp(id);marker.setFromServer(true);extra.add(encode(marker));
+            for (ClientBatch batch : clientQueue) {
+                payload.writeBytes(batch.payload());
+                tasks.addAll(batch.acknowledgments());
             }
-        }
+            clientQueue.clear();
+            for (String message; (message = messages.poll()) != null;) {
+                var packet = new TextPacket();packet.setType(TextPacket.Type.RAW);packet.setMessage(message);packet.setNeedsTranslation(false);
+                packet.setSourceName("");packet.setXuid("");packet.setPlatformChatId("");
+                byte[] frame = encodeFrame(packet);
+                VarInts.writeUnsignedInt(payload, frame.length);payload.writeBytes(frame);
+            }
+            tasks.addAll(acknowledgments.drainPending());
+            if (payload.isReadable() || !tasks.isEmpty()) {
+                if (ready() && !state.player().disconnectRequested()) {
+                    if (state.player().usesEstimatedClientState()) {
+                        if (!tasks.isEmpty()) localPublications.add(List.copyOf(tasks));
+                    } else appendClosingMarker(payload, tasks, publications);
+                }
+                if (payload.isReadable()) extra.add(wrapPayload(io.netty.buffer.ByteBufUtil.getBytes(payload), false));
+            }
+            if (keepalive && !state.player().usesEstimatedClientState() && extra.isEmpty()) {
+                payload.clear();
+                appendClosingMarker(payload, List.of(), publications);
+                extra.add(wrapPayload(io.netty.buffer.ByteBufUtil.getBytes(payload), false));
+            }
+        } finally { payload.release(); }
         for(BedrockPacket packet;(packet=backendSyncQueue.poll())!=null;) {
             if(!closed&&!state.player().disconnectRequested())queueBackend(packet);
         }
@@ -469,17 +548,32 @@ public final class NetherNetBatchSession implements AutoCloseable {
             pendingFrontendCipher = null;
         }
         var result = new Result(forwarded,List.copyOf(extra),upstream,List.copyOf(names),authenticated);
-        if (!localTasks.isEmpty()) {
-            var published = localTasks;
 
 
+        for (PublishedMarker marker : publications) {
+            if (marker.ours()) state.player().getLatencyTracker().queueWithAcks(marker.id(), marker.acknowledgments());
+            else state.player().getLatencyTracker().queue(marker.id(), false);
+        }
+        for (var published : localPublications) {
             localEstimates.enqueue(-1, () -> state.player().acceptLocalObservation(
                     () -> published.forEach(Runnable::run)),
-                    () -> published.stream().anyMatch(ac.navro.proxy.common.util.EstimatedStateUpdate::blocksInput));
+                    () -> published.stream().anyMatch(ac.navro.anticheat.ack.EstimatedStateUpdate::blocksInput));
         }
         return result;
     }
-    private void queueClient(BedrockPacket packet){try{clientQueue.add(encode(packet));}catch(Exception e){throw new IllegalStateException("Cannot encode NetherNet correction",e);}}
+
+    private void queueClient(BedrockPacket packet) {
+        try {
+            byte[] frame = encodeFrame(packet);
+            var payload = Unpooled.buffer();
+            try {
+                VarInts.writeUnsignedInt(payload, frame.length);payload.writeBytes(frame);
+                clientQueue.add(new ClientBatch(io.netty.buffer.ByteBufUtil.getBytes(payload),
+                        state.player().usesEstimatedClientState()
+                                ? acknowledgments.drainPending() : List.copyOf(takeAcknowledgments(packet))));
+            } finally { payload.release(); }
+        } catch (Exception failure) { throw new IllegalStateException("Cannot encode NetherNet correction", failure); }
+    }
     private void queueBackend(BedrockPacket packet){try{queueBackendFrame(wrapFrame(encodeFrame(packet),true),packet instanceof LoginPacket);}catch(Exception e){throw new IllegalStateException("Cannot encode deferred NetherNet transaction",e);}}
     private void beginBackendHandshake() {
         if(rakNetEncryption!=null)backendHandshakeDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
@@ -503,7 +597,7 @@ public final class NetherNetBatchSession implements AutoCloseable {
         var packet=new DisconnectPacket();
         packet.setReason(org.cloudburstmc.protocol.bedrock.data.DisconnectFailReason.KICKED);
         packet.setMessageSkipped(false);packet.setKickMessage(reason);
-        backendQueue.clear();backendSyncQueue.clear();clientQueue.clear();messages.clear();pending.clear();
+        backendQueue.clear();backendSyncQueue.clear();clientQueue.clear();messages.clear();staged.clear();acknowledgments.drainPending();
         queueClient(packet);
     }
     private LoginPacket verifyLogin(LoginPacket login)throws Exception{
@@ -530,7 +624,7 @@ public final class NetherNetBatchSession implements AutoCloseable {
         state.setExemptionPermission(() -> NetherNetAlerts.PERMISSIONS.hasPermission(identity,"navro.exempt",false));
         try{state.player().setDeviceOs(com.google.gson.JsonParser.parseString(new String(clientData,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject().get("DeviceOS").getAsInt());}
         catch(RuntimeException e){state.player().setDeviceOs(-1);}
-        if(detect){NetherNetAlerts.register(identity,alertRecipient);NetherNetAlerts.commands().attach(identity,state);}
+        if(detect){NetherNetAlerts.register(identity,alertRecipient);NetherNetAlerts.commands().attach(identity,state,this::sendDebugMessage);}
         if (rakNetEncryption == null && backendKey == null) return null;
         if(forwardedPeer!=null){
             String xuid=chain.identityClaims().extraData.xuid;
@@ -589,13 +683,13 @@ public final class NetherNetBatchSession implements AutoCloseable {
     }
     private byte[] encodeFrame(BedrockPacket packet)throws Exception{
         var frame=Unpooled.buffer();try{
-            VarInts.writeUnsignedInt(frame,codec.getPacketDefinition(packet.getClass()).getId());codec.tryEncode(backendHelper,frame,packet);
+            VarInts.writeUnsignedInt(frame,backendCodec.getPacketDefinition(packet.getClass()).getId());backendCodec.tryEncode(backendHelper,frame,packet);
             byte[] result=new byte[frame.readableBytes()];frame.readBytes(result);return result;
         }finally{frame.release();}
     }
     @Override public void close(){
         localEstimates.close();
-        closed=true;pendingFrontendLogin=null;pendingBackendGame.clear();pendingBackendGameBytes=0;backendHandshakeDeadline=0;frontendCipher=null;pendingFrontendCipher=null;withheldCommandTable=null;state.closeBackendWorld();state.player().getLatencyUtil().close();pending.clear();clientQueue.clear();backendQueue.clear();backendSyncQueue.clear();messages.clear();
+        closed=true;pendingFrontendLogin=null;pendingBackendGame.clear();pendingBackendGameBytes=0;backendHandshakeDeadline=0;frontendCipher=null;pendingFrontendCipher=null;withheldCommandTable=null;state.closeBackendWorld();state.player().getLatencyTracker().close();staged.clear();acknowledgments.drainPending();clientQueue.clear();backendQueue.clear();backendSyncQueue.clear();messages.clear();
         if(identity!=null&&detect){NetherNetAlerts.remove(identity,alertRecipient);NetherNetAlerts.commands().detach(identity,state);}
     }
 }

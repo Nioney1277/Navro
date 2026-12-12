@@ -1,5 +1,11 @@
 [
   {
+    "protocol": 282,
+    "stateRows": 4493,
+    "file": "runtime-block-states-282.dat",
+    "sha256": "f0b766976d99de852e84c33dc5f57be4c9cffe36989afd9ed75135a7c2d97d1a"
+  },
+  {
     "protocol": 291,
     "stateRows": 4493,
     "file": "runtime-block-states-291.dat",

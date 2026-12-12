@@ -1,7 +1,9 @@
 package ac.navro.proxy.nethernet;
-
-import ac.navro.proxy.network.ConnectionProtocols;
 import ac.navro.proxy.network.protocol.*;
+import ac.navro.proxy.network.protocol.LoginChainValidator;
+import ac.navro.proxy.network.protocol.LoginIdentity;
+import ac.navro.proxy.network.protocol.PrivateBackendLogin;
+import ac.navro.proxy.network.protocol.RakNetBackendEncryption;
 import io.netty.buffer.*;
 import java.io.*;
 import java.net.InetAddress;
@@ -41,7 +43,7 @@ final class ConnectionBatchSession implements AutoCloseable {
     ConnectionBatchSession(Initial initial, PublicKey transportKey, KeyPair backendKey,
                            boolean raknetBackend, boolean raknetFrontend, InetAddress forwardedPeer,
                            PrivateKey signer) {
-        this.protocol = initial.protocol(); this.codec = ConnectionProtocols.codec(protocol);
+        this.protocol = initial.protocol(); this.codec = ConnectionControlCodecs.codec(protocol);
         this.helper = codec.createHelper(); this.transportKey = transportKey; this.backendKey = backendKey;
         var scriptDefinition = codec.getPacketDefinition(ScriptMessagePacket.class);
         scriptMessageId = scriptDefinition == null ? -1 : scriptDefinition.getId();
@@ -61,7 +63,7 @@ final class ConnectionBatchSession implements AutoCloseable {
                     if (length < 5 || length > data.readableBytes()) continue;
                     var packet = data.readSlice(length); int id = VarInts.readUnsignedInt(packet);
                     int version = packet.readInt();
-                    if ((id == 193 && version >= 554 || id == 1 && version < 554) && ConnectionProtocols.accepts(version))
+                    if ((id == 193 && version >= 554 || id == 1 && version < 554) && ConnectionControlCodecs.accepts(version))
                         return new Initial(version, encoding);
                 } finally { data.release(); }
             } catch (IOException | RuntimeException ignored) { }
@@ -97,8 +99,10 @@ final class ConnectionBatchSession implements AutoCloseable {
                 BedrockPacket packet = codec.tryDecode(helper, frame, id);
                 try {
                     if (frame.isReadable()) throw new IOException("Trailing bytes in login/settings packet");
-                    names.add(packet.getClass().getSimpleName());
-                    counts.merge((backend ? "backend:" : "client:") + packet.getClass().getSimpleName(), 1L, Long::sum);
+                    String name = packet instanceof NetworkSettingsPacket ? "NetworkSettingsPacket"
+                            : packet instanceof DisconnectPacket ? "DisconnectPacket" : packet.getClass().getSimpleName();
+                    names.add(name);
+                    counts.merge((backend ? "backend:" : "client:") + name, 1L, Long::sum);
                     if (ac.navro.proxy.network.backend.BackendStateSync.privatePacket(packet)) continue;
                     if (packet instanceof ScriptMessagePacket && !authenticated)
                         throw new IOException("Script message before authenticated login");

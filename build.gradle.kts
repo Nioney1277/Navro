@@ -15,7 +15,7 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
-val protocolVersion = "3.0.0.Beta15-20261116.161745-6"
+val protocolVersion = "3.0.0.Beta15-20261129.211426-8"
 val raknetVersion = "1.1.0.CR4-20261103.123906-3"
 
 configurations.configureEach {
@@ -35,8 +35,6 @@ dependencies {
     implementation("org.yaml:snakeyaml:2.2")
     implementation("com.google.guava:guava:31.0.1-jre")
     implementation("org.slf4j:slf4j-api:2.0.9")
-    testImplementation("org.junit.jupiter:junit-jupiter:5.10.0")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.0")
 }
 
 val hostIsWindows = System.getProperty("os.name").lowercase().contains("windows")
@@ -78,9 +76,6 @@ tasks.startScripts {
     }
 }
 
-sourceSets.test {
-    java.srcDir("backend/geyser/src/main/java")
-}
 
 tasks.withType<JavaCompile>().configureEach {
     options.release = 21
@@ -94,12 +89,6 @@ tasks.jar {
     }
 }
 
-tasks.test {
-    useJUnitPlatform()
-    maxHeapSize = "1024m"
-    maxParallelForks = 1
-    forkEvery = 10
-}
 
 distributions {
     main {

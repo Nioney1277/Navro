@@ -1,6 +1,5 @@
 package ac.navro.proxy.network;
-
-import ac.navro.proxy.service.config.ProxyConfig;
+import ac.navro.proxy.config.ProxyConfig;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.*;
 import io.netty.channel.socket.nio.NioDatagramChannel;

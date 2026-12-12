@@ -1,5 +1,4 @@
 package ac.navro.proxy.network;
-
 import ac.navro.proxy.network.protocol.SupportedCodecs;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
@@ -9,6 +8,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import org.cloudburstmc.netty.channel.raknet.config.RakChannelOption;
 import org.cloudburstmc.netty.channel.raknet.packet.RakMessage;
 
 public final class ConnectionRoutingHandler extends ChannelInboundHandlerAdapter {
@@ -51,6 +51,9 @@ public final class ConnectionRoutingHandler extends ChannelInboundHandlerAdapter
         try {
             var declaration = InitialBedrockHandshake.inspect(frame.content(), raknetVersion);
             ctx.channel().attr(DECLARATION).set(declaration);
+
+
+            ctx.channel().config().setOption(RakChannelOption.RAK_PROTOCOL_VERSION, declaration.raknetVersion());
             if (SupportedCodecs.forBackend(declaration.protocol(), backendType) != null) detection.accept(ctx.channel());
             else forwarding.accept(ctx.channel(), declaration);
         } catch (Exception error) {

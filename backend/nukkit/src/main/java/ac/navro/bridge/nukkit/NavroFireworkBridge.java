@@ -1,5 +1,4 @@
 package ac.navro.bridge.nukkit;
-
 import cn.nukkit.Player;
 import cn.nukkit.command.Command;
 import cn.nukkit.command.CommandSender;
@@ -7,22 +6,18 @@ import cn.nukkit.entity.item.EntityElytraFirework;
 import cn.nukkit.event.EventHandler;
 import cn.nukkit.event.EventPriority;
 import cn.nukkit.event.Listener;
-import cn.nukkit.event.player.PlayerQuitEvent;
 import cn.nukkit.event.player.PlayerJoinEvent;
+import cn.nukkit.event.player.PlayerQuitEvent;
 import cn.nukkit.event.server.DataPacketSendEvent;
 import cn.nukkit.network.protocol.*;
 import cn.nukkit.network.protocol.types.MovementEffectType;
 import cn.nukkit.plugin.PluginBase;
 import cn.nukkit.utils.Config;
 import cn.nukkit.utils.TextFormat;
-
 import java.io.File;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.*;
-
-
-
 
 public final class NavroFireworkBridge extends PluginBase implements Listener {
     private final NativeStateSync stateSync=new NativeStateSync(this);
@@ -38,9 +33,15 @@ public final class NavroFireworkBridge extends PluginBase implements Listener {
         saveDefaultConfig();
         loadAlertSettings(getConfig());
         mutedPlayers=new Config(new File(getDataFolder(),"muted-alerts.json"),Config.JSON);
-        ((Command)getCommand("navro")).setCommandParameters(Map.of("default", new cn.nukkit.command.data.CommandParameter[]{
-                cn.nukkit.command.data.CommandParameter.newEnum("subcommand",true,new String[]{"alert","reload","debug","debug2","proxyping"}),
-                cn.nukkit.command.data.CommandParameter.newType("player",true,cn.nukkit.command.data.CommandParamType.STRING)}));
+        ((Command)getCommand("navro")).setCommandParameters(Map.of(
+                "default",new cn.nukkit.command.data.CommandParameter[]{
+                    cn.nukkit.command.data.CommandParameter.newEnum("subcommand",true,new cn.nukkit.command.data.CommandEnum("NavroSubcommand",new String[]{"alert","reload"}))},
+                "debug",new cn.nukkit.command.data.CommandParameter[]{
+                    cn.nukkit.command.data.CommandParameter.newEnum("subcommand",false,new cn.nukkit.command.data.CommandEnum("NavroDebug",new String[]{"debug","debug2"})),
+                    cn.nukkit.command.data.CommandParameter.newType("player",false,cn.nukkit.command.data.CommandParamType.STRING)},
+                "proxyping",new cn.nukkit.command.data.CommandParameter[]{
+                    cn.nukkit.command.data.CommandParameter.newEnum("subcommand",false,new cn.nukkit.command.data.CommandEnum("NavroPing",new String[]{"proxyping"})),
+                    cn.nukkit.command.data.CommandParameter.newType("player",true,cn.nukkit.command.data.CommandParamType.STRING)}));
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getPluginManager().registerEvents(stateSync, this);
         getServer().getScheduler().scheduleRepeatingTask(this,()-> {stateSync.tick();tickRockets();},1);
@@ -113,13 +114,13 @@ public final class NavroFireworkBridge extends PluginBase implements Listener {
         if(!stateSync.bridgeCommands(player)) {
             player.sendMessage("This connection uses proxy commands or has no active Navro command bridge.");return true;
         }
-        if(args.length==0) {player.sendMessage("/navro alert | reload | debug <player> | debug2 [player] | proxyping [player]");return true;}
+        if(args.length==0) {player.sendMessage("/navro alert | reload | debug <player> | debug2 <player> | proxyping [player]");return true;}
         if(Set.of("debug","debug2","reload","proxyping").contains(action)) {
             if(!player.hasPermission(action.equals("reload")?"navrobridge.reload":action.equals("proxyping")?"navrobridge.proxyping":"navrobridge.debug")) {
                 player.sendMessage("You do not have permission to use this command.");return true;
             }
-            if(args.length>2||action.equals("debug")&&args.length!=2||action.equals("reload")&&args.length!=1) {
-                player.sendMessage("/navro alert | reload | debug <player> | debug2 [player] | proxyping [player]");return true;
+            if(args.length>2||(action.equals("debug")||action.equals("debug2"))&&args.length!=2||action.equals("reload")&&args.length!=1) {
+                player.sendMessage("/navro alert | reload | debug <player> | debug2 <player> | proxyping [player]");return true;
             }
             String target=args.length==2?args[1]:"";
             if(target.length()>64||target.chars().anyMatch(Character::isISOControl)||!stateSync.command(player,action,target))
@@ -127,7 +128,7 @@ public final class NavroFireworkBridge extends PluginBase implements Listener {
             return true;
         }
         if(!action.equals("alert")||args.length!=1) {
-            player.sendMessage("/navro alert | reload | debug <player> | debug2 [player] | proxyping [player]");return true;
+            player.sendMessage("/navro alert | reload | debug <player> | debug2 <player> | proxyping [player]");return true;
         }
         if(!player.hasPermission("navrobridge.alerts")) {
             player.sendMessage("You do not have permission to receive Navro chat alerts.");return true;

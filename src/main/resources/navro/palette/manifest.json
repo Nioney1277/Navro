@@ -202,5 +202,17 @@
     "canonicalCommit": "aeb5f24894f1873dde6f7b4f39490ad85ce59094",
     "canonicalSha256": "88b8c903ac75d46247bed5ff785c0c050068d28440190f7412d697b045d2d51f",
     "sha256": "3fc8ae722351281867f2ca2bf4a642adc45735968fbf92ebf728167d555cd87d"
+  },
+  {
+    "protocol": 2259,
+    "version": "1.26.70",
+    "file": "runtime_block_states_2259.dat",
+    "states": 25047,
+    "motEntries": 25302,
+    "motFile": "runtime_block_states_2259.dat",
+    "motCommit": "30814162921348c335ed01455e0a15c358a7df6b",
+    "canonicalCommit": "f02aa5bd4d07417e04e51f51ab0f21a7b6785263",
+    "canonicalSha256": "51dd86845922794a3973aeed9b84a88be596b048255757dd9f880112aac9c9d6",
+    "sha256": "2a9a8d1b87f917fe9cf65f4d8d87f050aa9146064ac822121db42713e0b5b05b"
   }
 ]

@@ -78,7 +78,7 @@ func initialRakNetVersion(batch []byte) (byte, error) {
 			return 0, false
 		}
 		protocol := int(binary.BigEndian.Uint32(packet[n:]))
-		return protocol, id == 193 && protocol >= 554 || id == 1 && protocol >= 291 && protocol < 554
+		return protocol, id == 193 && protocol >= 554 || id == 1 && protocol >= 282 && protocol < 554
 	}
 	if protocol, ok := parse(batch); ok {
 		if protocol >= 554 {

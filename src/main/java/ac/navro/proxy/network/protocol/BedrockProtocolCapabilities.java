@@ -9,17 +9,44 @@ public final class BedrockProtocolCapabilities {
     private static boolean known(int protocol) { return ConnectionProtocols.accepts(protocol); }
 
 
+    public static boolean hasLoadingScreenPacket(int protocol) {
+        return known(protocol) && protocol >= 712;
+    }
+
+    public static boolean usesInitializationToFinishLoading(int protocol) {
+        return known(protocol) && !hasLoadingScreenPacket(protocol);
+    }
+
+
     public static boolean hasLegacyFlightSettings(int protocol) {
-        return protocol == 291 || protocol == 313;
+        return protocol == 282 || protocol == 291 || protocol == 313;
     }
 
 
     public static boolean hasImplicitClientAuthority(int protocol) {
-        return protocol == 291 || protocol == 313 || protocol == 332 || protocol == 340 || protocol == 354 || protocol == 361;
+        return protocol == 282 || protocol == 291 || protocol == 313 || protocol == 332 || protocol == 340 || protocol == 354 || protocol == 361;
     }
 
     public static boolean hasCollisionFlags(int protocol) {
         return known(protocol) && protocol >= 729;
+    }
+
+    public static boolean hasBlockBreakPrediction(int protocol) {
+        return known(protocol) && protocol >= 428;
+    }
+    public static boolean usesTransactionBlockBreakPrediction(int protocol) {
+        return known(protocol) && !hasBlockBreakPrediction(protocol);
+    }
+
+    public static boolean hasTransactionPredictionResult(int protocol) {
+        return known(protocol) && protocol >= 712;
+    }
+
+    public static boolean hasAuthInputPredictionResult(int protocol) {
+        return known(protocol) && protocol >= 712;
+    }
+    public static boolean usesLegacyBlockPlacePrediction(int protocol) {
+        return known(protocol) && !hasTransactionPredictionResult(protocol);
     }
     public static boolean hasReportedInputMode(int protocol) {
         return known(protocol) && protocol >= 388;

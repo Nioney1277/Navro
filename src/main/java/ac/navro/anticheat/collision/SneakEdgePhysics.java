@@ -3,6 +3,7 @@ package ac.navro.anticheat.collision;
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Vec3;
 import java.util.List;
+import java.util.function.Predicate;
 
 public final class SneakEdgePhysics {
     private static final float EPSILON = 1.1920929E-7F;
@@ -11,7 +12,16 @@ public final class SneakEdgePhysics {
 
     public static boolean active(int protocol, Boolean moveInputSneaking, boolean actorSneaking,
                                  boolean onGround, boolean flag6) {
-        boolean actorOwned = protocol == 313 || protocol == 388 || protocol == 389 || protocol == 390
+        return active(protocol, moveInputSneaking, actorSneaking, onGround, flag6, null);
+    }
+
+
+    public static boolean active(int protocol, Boolean moveInputSneaking, boolean actorSneaking,
+                                 boolean onGround, boolean flag6, Boolean collisionEnabled) {
+        if (protocol == 354 || protocol == 361
+                || HistoricalPlayerCollisionSolver.usesActorCollisionGeometry(protocol))
+            return onGround && actorSneaking && !flag6 && !Boolean.FALSE.equals(collisionEnabled);
+        boolean actorOwned = protocol == 282 || protocol == 313 || HistoricalPlayerCollisionSolver.usesActorCollisionGeometry(protocol)
                 || protocol == 419 || protocol == 422 || protocol == 440 || protocol == 475;
         return active(actorOwned ? null : moveInputSneaking, actorSneaking, onGround, flag6);
     }
@@ -35,12 +45,18 @@ public final class SneakEdgePhysics {
 
     public static Result resolve(final Box box, final List<Box> collisions,
                                  final Vec3 submitted, final float maxAutoStep) {
+        return resolve(box, probe -> collisions.stream().anyMatch(probe::intersects), submitted, maxAutoStep);
+    }
+
+
+    public static Result resolve(final Box box, final Predicate<Box> supported,
+                                 final Vec3 submitted, final float maxAutoStep) {
         float x = submitted.x, z = submitted.z;
         final float distance = -(maxAutoStep * 1.01F);
         final Box inset = inset(box);
-        while (x != 0 && !supported(inset, collisions, x, 0, distance)) x = approachZero(x);
-        while (z != 0 && !supported(inset, collisions, 0, z, distance)) z = approachZero(z);
-        while ((x != 0 || z != 0) && !supported(inset, collisions, x, z, distance)) {
+        while (x != 0 && !supported(inset, supported, x, 0, distance)) x = approachZero(x);
+        while (z != 0 && !supported(inset, supported, 0, z, distance)) z = approachZero(z);
+        while ((x != 0 || z != 0) && !supported(inset, supported, x, z, distance)) {
             x = approachZero(x);
             z = approachZero(z);
         }
@@ -66,11 +82,10 @@ public final class SneakEdgePhysics {
         return new Box(minX, box.minY, minZ, maxX, box.maxY, maxZ);
     }
 
-    private static boolean supported(final Box inset, final List<Box> collisions,
+    private static boolean supported(final Box inset, final Predicate<Box> supported,
                                      final float x, final float z, final float y) {
         final Box shifted = new Box(inset.minX + x, inset.minY + y, inset.minZ + z,
                 inset.maxX + x, inset.maxY + y, inset.maxZ + z);
-        for (final Box collision : collisions) if (collision.intersects(shifted)) return true;
-        return false;
+        return supported.test(shifted);
     }
 }

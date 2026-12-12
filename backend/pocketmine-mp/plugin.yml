@@ -7,7 +7,7 @@ softdepend: [Customies, Customies-NG]
 commands:
   navro:
     description: NavroProxy alert and debug management
-    usage: "/navro alert | reload | debug <player> | debug2 [player] | proxyping [player]"
+    usage: "/navro alert | reload | debug <player> | debug2 <player> | proxyping [player]"
     permission: navrobridge.command
 permissions:
   navrobridge.command:

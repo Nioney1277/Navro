@@ -21,6 +21,6 @@ public final class ClientSynchronization {
     public static boolean supportsResponseBarrier(int protocol) {
 
 
-        return protocol != 291 && protocol != 313;
+        return protocol != 282 && protocol != 291 && protocol != 313;
     }
 }

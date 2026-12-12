@@ -1,5 +1,4 @@
 package ac.navro.proxy.nethernet;
-
 import ac.navro.proxy.network.protocol.SupportedCodecs;
 import java.io.IOException;
 import java.net.InetAddress;

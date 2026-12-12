@@ -1,5 +1,11 @@
 package ac.navro.bridge.nukkit;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyFactory;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.Base64;
 import org.cloudburstmc.netty.util.nethernet.Identity;
 import org.cloudburstmc.netty.util.nethernet.TokenTrust;
 import org.jose4j.jwa.AlgorithmConstraints;
@@ -7,13 +13,6 @@ import org.jose4j.jws.JsonWebSignature;
 import org.jose4j.jwt.JwtClaims;
 import org.jose4j.jwt.consumer.JwtConsumer;
 import org.jose4j.jwt.consumer.JwtConsumerBuilder;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.KeyFactory;
-import java.security.interfaces.RSAPublicKey;
-import java.security.spec.X509EncodedKeySpec;
-import java.util.Base64;
 
 
 final class ProxyTokenTrust implements TokenTrust {

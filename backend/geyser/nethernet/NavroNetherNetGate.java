@@ -9,13 +9,6 @@ import io.netty.channel.ChannelPromise;
 import io.netty.util.ReferenceCountUtil;
 import io.netty.util.concurrent.DefaultThreadFactory;
 import io.netty.util.concurrent.ScheduledFuture;
-import org.cloudburstmc.netty.channel.nethernet.NetherNetChildChannel;
-import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.network.bedrock.InvalidPacketHandler;
-import org.geysermc.geyser.network.bedrock.nethernet.codec.NetherNetFrameCodec;
-import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
-
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
@@ -37,6 +30,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetChildChannel;
+import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.network.bedrock.InvalidPacketHandler;
+import org.geysermc.geyser.network.bedrock.nethernet.codec.NetherNetFrameCodec;
+import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
 
 final class NavroNetherNetGate extends ChannelDuplexHandler {
     private static final int MAGIC = 0x4e564235;

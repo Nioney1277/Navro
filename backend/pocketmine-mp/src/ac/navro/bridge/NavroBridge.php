@@ -101,8 +101,8 @@ final class NavroBridge extends PluginBase{
                 $sender->sendMessage("You do not have permission to use this command.");
                 return true;
             }
-            if(count($args) > 2 || ($action === "debug" && count($args) !== 2) || ($action === "reload" && count($args) !== 1)){
-                $sender->sendMessage("/navro alert | reload | debug <player> | debug2 [player] | proxyping [player]");
+            if(count($args) > 2 || (in_array($action, ["debug", "debug2"], true) && count($args) !== 2) || ($action === "reload" && count($args) !== 1)){
+                $sender->sendMessage("/navro alert | reload | debug <player> | debug2 <player> | proxyping [player]");
                 return true;
             }
             $target = $args[1] ?? "";
@@ -113,7 +113,7 @@ final class NavroBridge extends PluginBase{
             return true;
         }
         if($action !== "alert" || count($args) !== 1){
-            $sender->sendMessage("/navro alert | reload | debug <player> | debug2 [player] | proxyping [player]");
+            $sender->sendMessage("/navro alert | reload | debug <player> | debug2 <player> | proxyping [player]");
             return true;
         }
         if(!$sender->hasPermission("navrobridge.alerts")){

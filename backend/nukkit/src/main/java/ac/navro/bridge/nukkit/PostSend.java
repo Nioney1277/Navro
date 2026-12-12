@@ -3,7 +3,6 @@ package ac.navro.bridge.nukkit;
 import cn.nukkit.Player;
 import cn.nukkit.event.server.DataPacketSendEvent;
 import cn.nukkit.plugin.Plugin;
-
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;

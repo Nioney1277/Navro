@@ -1,6 +1,16 @@
 
 
+
+
+
+
+
+max-memory: 0
+
 frontend: raknet
+
+
+allow-offline-login: false
 listen: 0.0.0.0:19132
 backend-transport: raknet
 backend-address: 127.0.0.1:19133

@@ -20,7 +20,16 @@ final class FireworkMetadata_v291 extends Bedrock_v291 {
     private FireworkMetadata_v291() { }
 
     static BedrockCodecHelper createHelper() {
-        return new BedrockCodecHelper_v291(FIREWORK_ENTITY_DATA, GAME_RULE_TYPES) {
+        return createSingleWordHelper(FIREWORK_ENTITY_DATA);
+    }
+
+
+    static BedrockCodecHelper createBaseHelper() {
+        return createSingleWordHelper(ENTITY_DATA);
+    }
+
+    private static BedrockCodecHelper createSingleWordHelper(EntityDataTypeMap types) {
+        return new BedrockCodecHelper_v291(types, GAME_RULE_TYPES) {
             @Override
             public void writeEntityData(ByteBuf buffer, EntityDataMap metadata) {
 
