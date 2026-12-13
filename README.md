@@ -52,13 +52,13 @@ For NetherNet backends, `backend-auth: auto` selects `private` authentication.
 For a single UDP port behind NAT, update these entries in the same `network.yml`. Equal endpoints enable UDP multiplexing.
 
 ```yaml
-local-ip: "192.168.1.10"
+local-ip: "192.0.2.10"
 ice-port-range: [19210, 19210]
-ice-public-address: "203.0.113.5"
+ice-public-address: "198.51.100.20"
 ice-public-port: 0
 ```
 
-Replace the example IPs with the proxy's local interface and public IPv4 address.
+Both IPs are reserved for documentation. Replace them with the proxy's local IPv4 address and the public IPv4 address assigned by your NAT provider.
 Forward TCP 19132 and UDP 19210 to the proxy. If the external UDP port differs, set `ice-public-port` to that port. Zero preserves the local port number.
 
 Start Navro from the extracted distribution:
