@@ -21,6 +21,9 @@ import ac.navro.anticheat.util.ItemUtil;
 import ac.navro.anticheat.util.math.Box;
 import ac.navro.anticheat.util.math.Direction;
 import ac.navro.anticheat.util.math.Vec3;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,7 +115,7 @@ public class CompensatedWorld {
 
     public record BlockUpdate(int x, int y, int z, int dimension, int layer,
                               int networkId, String identifier, BlockDefinition definition) {}
-    private final Map<Long, CachedChunk> chunks = new HashMap<>();
+    private final Long2ObjectOpenHashMap<CachedChunk> chunks = new Long2ObjectOpenHashMap<>();
     private Map<Vector3i, Integer> queryLayerZero = Map.of();
 
 
@@ -123,7 +126,7 @@ public class CompensatedWorld {
         finally { queryLayerZero = previous; }
     }
     private final BucketPredictionTracker bucketPredictions = new BucketPredictionTracker();
-    private final Map<Integer, NetworkBlockDefinition> palette = new HashMap<>();
+    private final Int2ObjectOpenHashMap<NetworkBlockDefinition> palette = new Int2ObjectOpenHashMap<>();
     private long blockBreakEpoch;
     private int dimension;
     private int radius;
@@ -336,10 +339,10 @@ public class CompensatedWorld {
         bucketPredictions.retainChunks((cx, cz) -> cx != x || cz != z);
     }
     public void retainNukkitUsedChunks(long[] hashes) {
-        java.util.Set<Long> retained = new java.util.HashSet<>(hashes.length * 2 + 1);
+        LongOpenHashSet retained = new LongOpenHashSet(hashes.length);
 
         for (long hash : hashes) retained.add(chunkKey((int) (hash >> 32), (int) hash));
-        chunks.keySet().removeIf(key -> !retained.contains(key));
+        chunks.keySet().removeIf((long key) -> !retained.contains(key));
         historicalWorldQueries.retain((x, z) -> retained.contains(chunkKey(x, z)));
         recentPlacementSupports.keySet().removeIf(pos -> !retained.contains(chunkKey(pos.getX() >> 4, pos.getZ() >> 4)));
         shulkerCollisions.keySet().removeIf(pos -> !retained.contains(chunkKey(pos.getX() >> 4, pos.getZ() >> 4)));
@@ -927,7 +930,7 @@ public class CompensatedWorld {
         int count = 0;
         for (CachedChunk chunk : chunks.values()) for (var section : chunk.networkSections)
             if (section != null && section.layers != null) for (int[] layer : section.layers)
-                if (layer != null) count += layer.length;
+                if (layer != null) count += layer.length == 1 ? 4096 : layer.length;
         return count;
     }
     public void clear() {
@@ -1094,22 +1097,28 @@ public class CompensatedWorld {
             private final int airNetworkId;
 
             private NetworkSection(int[][] layers, int airNetworkId) {
-                this.layers = layers;
+                this.layers = layers == null ? null : layers.clone();
                 this.airNetworkId = airNetworkId;
+                if (this.layers != null) for (int layer = 0; layer < this.layers.length; layer++) {
+                    int[] blocks = this.layers[layer];
+                    if (blocks == null || blocks.length != 4096) continue;
+                    int first = blocks[0], index = 1;
+                    while (index < blocks.length && blocks[index] == first) index++;
+                    if (index == blocks.length) this.layers[layer] = new int[]{first};
+                }
             }
 
             private static NetworkSection empty(int airNetworkId, int layerCount) {
                 int[][] layers = new int[Math.max(0, layerCount)][];
                 for (int layer = 0; layer < layers.length; layer++) {
-                    layers[layer] = new int[4096];
-                    java.util.Arrays.fill(layers[layer], airNetworkId);
+                    layers[layer] = new int[]{airNetworkId};
                 }
                 return new NetworkSection(layers, airNetworkId);
             }
 
             private boolean hasExplicitLayer(int layer) {
                 return layers != null && layer >= 0 && layer < layers.length
-                        && layers[layer] != null && layers[layer].length == 4096;
+                        && layers[layer] != null && (layers[layer].length == 1 || layers[layer].length == 4096);
             }
 
             private int getFullBlock(int x, int y, int z, int layer) {
@@ -1120,14 +1129,22 @@ public class CompensatedWorld {
                 if (blocks == null) {
                     return airNetworkId;
                 }
-                return blocks[(x << 8) | (z << 4) | y];
+                return blocks.length == 1 ? blocks[0] : blocks[(x << 8) | (z << 4) | y];
             }
 
             private void setFullBlock(int x, int y, int z, int layer, int networkId) {
                 if (layers == null || layer < 0 || layer >= layers.length || layers[layer] == null) {
                     return;
                 }
-                layers[layer][(x << 8) | (z << 4) | y] = networkId;
+                int[] blocks = layers[layer];
+                if (blocks.length == 1) {
+                    if (blocks[0] == networkId) return;
+                    int value = blocks[0];
+                    blocks = new int[4096];
+                    java.util.Arrays.fill(blocks, value);
+                    layers[layer] = blocks;
+                }
+                blocks[(x << 8) | (z << 4) | y] = networkId;
             }
         }
     }

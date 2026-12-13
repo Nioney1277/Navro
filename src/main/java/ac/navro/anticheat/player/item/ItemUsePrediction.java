@@ -10,6 +10,7 @@ import ac.navro.anticheat.player.PlayerSession;
 import ac.navro.anticheat.player.data.tracker.FlagTracker;
 import ac.navro.anticheat.prediction.PredictionState;
 import ac.navro.anticheat.util.ItemUtil;
+import ac.navro.anticheat.util.diagnostics.ItemUseDiagnostics;
 import java.util.*;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
@@ -26,6 +27,7 @@ public final class ItemUsePrediction
         ac.navro.anticheat.validator.inventory.ItemTransactionValidator.ReleaseContext<ItemData> {
   private final PlayerSession session;
   private final ItemUseTracker<ItemData> tracker = new ItemUseTracker<>(this);
+  private final ItemUseDiagnostics diagnostics;
   private final FlagTracker<ItemData> flags;
   private boolean serverUsing;
   private long heldInventoryRevision, useInventoryRevision;
@@ -33,6 +35,7 @@ public final class ItemUsePrediction
 
   public ItemUsePrediction(PlayerSession session) {
     this.session = session;
+    this.diagnostics = new ItemUseDiagnostics(session, tracker);
     this.flags = session.player().trackedFlags();
   }
 
@@ -41,8 +44,10 @@ public final class ItemUsePrediction
   }
 
   public void onHotbarSlotChanged(ItemData item) {
+    if (ItemUseDiagnostics.enabled()) diagnostics.event("hotbar_change_before", "newItem", ItemUseDiagnostics.item(item));
     if (session.player().isPositionOnlyInput()) tracker.onHeldItemChanged(nativeItem(item));
     else tracker.onHotbarSlotChanged(nativeItem(item));
+    if (ItemUseDiagnostics.enabled()) diagnostics.event("hotbar_change_after");
   }
 
   public ItemData airItem() {
@@ -128,6 +133,11 @@ public final class ItemUsePrediction
   }
 
   @Override
+  public boolean authInputUseRestart() {
+    return session.backendType() == ac.navro.proxy.network.protocol.BackendType.NAVRO;
+  }
+
+  @Override
   public int crossbowChargeDuration(ItemData item) {
     return 25 - 5 * Math.max(0,
         ac.navro.anticheat.compensated.CompensatedInventory.getEnchantmentLevel(item, 35));
@@ -181,7 +191,29 @@ public final class ItemUsePrediction
 
   public void stage(String name, Object... details) {}
 
-  public void event(String name, Object... details) {}
+  public void event(String name, Object... details) {
+    if (ItemUseDiagnostics.enabled()) diagnostics.event(name, details);
+  }
+
+
+  public void traceClientPacket(BedrockPacket packet) {
+    if (!ItemUseDiagnostics.enabled()) return;
+    if (packet instanceof InventoryTransactionPacket transaction) {
+      if (transaction.getTransactionType() != InventoryTransactionType.ITEM_USE
+          && transaction.getTransactionType() != InventoryTransactionType.ITEM_RELEASE) return;
+      diagnostics.event("client_transaction", "type", String.valueOf(transaction.getTransactionType()),
+          "action", transaction.getActionType(), "claimedSlot", transaction.getHotbarSlot(),
+          "claimedItem", ItemUseDiagnostics.item(transaction.getItemInHand()));
+    } else if (packet instanceof PlayerActionPacket action) {
+      String name = String.valueOf(action.getAction());
+      if (name.contains("USE") || name.contains("SPRINT"))
+        diagnostics.event("client_action", "action", name);
+    } else if (packet instanceof MobEquipmentPacket equipment) {
+      diagnostics.event("client_equipment", "runtimeId", equipment.getRuntimeEntityId(),
+          "containerId", equipment.getContainerId(), "claimedSlot", equipment.getHotbarSlot(),
+          "claimedItem", ItemUseDiagnostics.item(equipment.getItem()));
+    }
+  }
 
   public boolean hasUseDurationComponent(ItemData item) {
     if (item == null || item.getDefinition() == null) return false;
@@ -244,7 +276,12 @@ public final class ItemUsePrediction
       if (slots != null) slots.put(slot.getSlot(), ItemUtil.copy(slot.getItem()));
     }
     var after = serverInventory.get(session.inventory().heldItemSlot);
-    if (!Objects.equals(before, after)) heldInventoryRevision++;
+    if (!Objects.equals(before, after)) {
+      heldInventoryRevision++;
+      if (ItemUseDiagnostics.enabled()) diagnostics.event("server_held_item_changed",
+          "previousServerItem", ItemUseDiagnostics.item(before),
+          "serverItem", ItemUseDiagnostics.item(after), "inventoryRevision", heldInventoryRevision);
+    }
     if (packet instanceof SetEntityDataPacket metadata
         && metadata.getRuntimeEntityId() == session.player().runtimeId()
         && metadata.getMetadata().isFlagPresent(EntityFlag.GLIDING))
@@ -338,10 +375,13 @@ public final class ItemUsePrediction
   }
 
   public void traceTransaction(InventoryTransactionPacket packet, String source, String result) {
-    if (session.player().worldDiagnostics() == null) return;
     var type = packet.getTransactionType();
     if (type != InventoryTransactionType.ITEM_USE && type != InventoryTransactionType.ITEM_RELEASE)
       return;
+    if (ItemUseDiagnostics.enabled()) diagnostics.event("transaction_result", "source", source,
+        "result", result, "type", type.name(), "action", packet.getActionType(),
+        "claimedSlot", packet.getHotbarSlot(), "claimedItem", ItemUseDiagnostics.item(packet.getItemInHand()));
+    if (session.player().worldDiagnostics() == null) return;
     traceUse(
         "item_use_transaction",
         fields(
@@ -423,7 +463,9 @@ public final class ItemUsePrediction
   }
 
   public boolean handleClickAir(InventoryTransactionPacket data) {
+    if (ItemUseDiagnostics.enabled()) diagnostics.event("click_air_before");
     boolean accepted = session.transactionValidator().handleClickAir(data, this);
+    if (ItemUseDiagnostics.enabled()) diagnostics.event("click_air_after", "accepted", accepted);
     if (accepted
         && transactionDrivenUse()
         && usingItemFlag()
@@ -444,7 +486,10 @@ public final class ItemUsePrediction
   }
 
   public boolean handleRelease(InventoryTransactionPacket packet) {
-    return session.transactionValidator().handleRelease(packet, this);
+    if (ItemUseDiagnostics.enabled()) diagnostics.event("release_before", "action", packet.getActionType());
+    boolean accepted = session.transactionValidator().handleRelease(packet, this);
+    if (ItemUseDiagnostics.enabled()) diagnostics.event("release_after", "action", packet.getActionType(), "accepted", accepted);
+    return accepted;
   }
 
   public boolean handleBreakBlock(InventoryTransactionPacket packet) {
@@ -497,14 +542,20 @@ public final class ItemUsePrediction
         || !ac.navro.anticheat.util.EntityMetadataUtil.hasBaseFlags(packet.getMetadata())) return;
     boolean using = packet.getMetadata().getFlag(EntityFlag.USING_ITEM);
     boolean wasUsing = serverUsing;
+    boolean trace = ItemUseDiagnostics.enabled()
+        && (using || wasUsing || usingItemFlag() || tracker.getUsedItem() != ItemData.AIR);
     serverUsing = using;
     var acknowledgment = tracker.onMovementMetadataSent(using, wasUsing);
+    if (trace) diagnostics.event("metadata_sent", "metadataUsing", using, "previousServerUsing", wasUsing,
+        "sentTick", acknowledgment.sentTick());
     session
         .player()
         .queueAcknowledgment(
             packet,
             () -> {
               tracker.onMovementMetadataAcknowledged(acknowledgment);
+              if (trace) diagnostics.event("metadata_ack", "metadataUsing", using,
+                  "sentTick", acknowledgment.sentTick());
             });
   }
 
@@ -566,6 +617,7 @@ public final class ItemUsePrediction
   }
 
   public void beginInput(PlayerAuthInputPacket packet) {
+    diagnostics.beginInput(packet);
     if (transactionDrivenUse())
       tracker.onHeldItemChanged(
           nativeItem(session.inventory().inventoryContainer.getHeldItemData()));
@@ -578,6 +630,8 @@ public final class ItemUsePrediction
 
 
       tracker.resolvePendingConsumeClick(start,
+          nativeItem(session.inventory().inventoryContainer.getHeldItemData()));
+      if (start) tracker.restartReleasedUse(
           nativeItem(session.inventory().inventoryContainer.getHeldItemData()));
       decision = start ? "transaction_state" : "no_start_edge";
     }
@@ -646,5 +700,6 @@ public final class ItemUsePrediction
 
   public void finishInput() {
     tracker.postTick();
+    diagnostics.finishInput();
   }
 }

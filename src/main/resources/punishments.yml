@@ -1,152 +1,152 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+# Check selection and violation actions apply server-wide, including online players after /navro reload.
+# A check runs only when at least one group selects it. Remove it from all groups to disable it.
+# checks: [] disables a group; Punishments: {} disables all configurable checks.
+# commands: [] (or omitted commands) keeps detection active without punishment actions.
+# Protocol validation, synchronization and connection timeouts remain active.
+# Each default section below belongs to one check; its VL is counted separately.
+# Format: "threshold:interval action". 100:0 runs once at 100 recent VL;
+# 100:50 runs at 100, 150, 200... A completely expired window resets actions.
+# Available actions: [alert], [log], kick %player% [optional message].
+# Kick runs directly in the proxy; arbitrary backend commands are not supported.
+# Reload or reconnect resets punishment counters. remove-violations-after is seconds.
+# Name matching uses case-insensitive substrings, like Grim; * matches any characters.
+# ! excludes matches within this group only; another group can still select that check.
+# Family selectors such as BadPackets match all variants; Timer also matches NegativeTimer.
+# Use exclusions below to keep independent default counters. Most checks alert by default.
+# Prediction and DebugOffset are silent helpers; uncomment a kick line to enable kicks.
 Punishments:
   Timer:
     remove-violations-after: 300
     checks: ["Timer", "!NegativeTimer"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   NegativeTimer:
     remove-violations-after: 300
     checks: ["NegativeTimer"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   BadPacketsA:
     remove-violations-after: 300
     checks: ["BadPacketsA"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   BadPacketsB:
     remove-violations-after: 300
     checks: ["BadPacketsB"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   BadPacketsC:
     remove-violations-after: 300
     checks: ["BadPacketsC"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   Sprint-A:
     remove-violations-after: 300
     checks: ["Sprint-A"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   Sprint-B:
     remove-violations-after: 300
     checks: ["Sprint-B"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   Sprint-C:
     remove-violations-after: 300
     checks: ["Sprint-C"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   Sprint-D:
     remove-violations-after: 300
     checks: ["Sprint-D"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   MultiActions-A:
     remove-violations-after: 300
     checks: ["MultiActions-A"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   MultiActions-B:
     remove-violations-after: 300
     checks: ["MultiActions-B"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   Elytra-A:
     remove-violations-after: 300
     checks: ["Elytra-A"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   RotationPlace:
     remove-violations-after: 300
     checks: ["RotationPlace"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   FarPlace:
     remove-violations-after: 300
     checks: ["FarPlace"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   AirLiquidPlace:
     remove-violations-after: 300
     checks: ["AirLiquidPlace"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   Phase:
     remove-violations-after: 300
     checks: ["Phase"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   GroundSpoof:
     remove-violations-after: 300
     checks: ["GroundSpoof"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   NoSlow:
     remove-violations-after: 300
     checks: ["NoSlow"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   Velocity:
     remove-violations-after: 300
     checks: ["Velocity", "!VelocityB", "!VelocityC"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   VelocityB:
     remove-violations-after: 300
@@ -165,32 +165,32 @@ Punishments:
     checks: ["Collisions"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   Horizonal:
     remove-violations-after: 300
     checks: ["Horizonal"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   Vertical:
     remove-violations-after: 300
     checks: ["Vertical"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
   VehiclePrediction:
     remove-violations-after: 300
     checks: ["VehiclePrediction"]
     commands:
       - "1:1 [alert]"
-      
+      # - "100:0 kick %player%"
 
-  
-  
-  
+  # Parent movement correction and dispatch to Phase/GroundSpoof/NoSlow/Velocity/
+  # Collisions/Horizonal/Vertical. Those subchecks also need this parent enabled.
+  # Removing a child does not disable correction by the parent or other active checks.
   Prediction:
     remove-violations-after: 300
     checks: ["Prediction", "!VehiclePrediction"]

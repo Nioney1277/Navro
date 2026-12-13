@@ -179,24 +179,15 @@ public final class EntityBatchEncoder extends ChannelOutboundHandlerAdapter impl
                     session.getCodec().getProtocolVersion(), id, latencyMagnitude.getAsLong()));
             marker.setFromServer(true);
             ByteBuf frame = ctx.alloc().buffer();
-            ByteBuf augmented = null;
             try {
                 int packetId = session.getCodec().getPacketDefinition(NetworkStackLatencyPacket.class).getId();
                 VarInts.writeUnsignedInt(frame, packetId);
                 session.getCodec().tryEncode(session.getPeer().getCodecHelper(), frame, marker);
-                ByteBuf raw = batch.getUncompressed();
-                augmented = ctx.alloc().buffer(raw.readableBytes() + 5 + frame.readableBytes());
-                augmented.writeBytes(raw, raw.readerIndex(), raw.readableBytes());
-                VarInts.writeUnsignedInt(augmented, frame.readableBytes());
-                augmented.writeBytes(frame, frame.readerIndex(), frame.readableBytes());
-                batch.setUncompressed(augmented);
-                augmented = null;
-                batch.modify();
+                appendClosingFrame(ctx, batch, frame);
                 List<Runnable> snapshot = orderedSnapshot(tasks);
                 wireMarkers.add(new Marker(marker.getTimestamp(), true, snapshot));
             } finally {
                 frame.release();
-                if (augmented != null) augmented.release();
             }
         }
         prepared.put(batch, new Prepared(wireMarkers, unbound));
@@ -210,6 +201,35 @@ public final class EntityBatchEncoder extends ChannelOutboundHandlerAdapter impl
             }
         });
         ctx.write(msg, completion);
+    }
+
+    private static void appendClosingFrame(ChannelHandlerContext ctx, BedrockBatchWrapper batch, ByteBuf frame) {
+        ByteBuf raw = batch.getUncompressed();
+        if (raw != null && batch.refCnt() == 1 && raw.refCnt() == 1 && !raw.isReadOnly()) {
+            int writerIndex = raw.writerIndex();
+            try {
+                raw.ensureWritable(5 + frame.readableBytes());
+                VarInts.writeUnsignedInt(raw, frame.readableBytes());
+                raw.writeBytes(frame, frame.readerIndex(), frame.readableBytes());
+            } catch (RuntimeException | Error failure) {
+                raw.writerIndex(writerIndex);
+                throw failure;
+            }
+        } else {
+            int readable = raw == null ? 0 : raw.readableBytes();
+            ByteBuf augmented = ctx.alloc().buffer(readable + 5 + frame.readableBytes());
+            boolean installed = false;
+            try {
+                if (raw != null) augmented.writeBytes(raw, raw.readerIndex(), readable);
+                VarInts.writeUnsignedInt(augmented, frame.readableBytes());
+                augmented.writeBytes(frame, frame.readerIndex(), frame.readableBytes());
+                batch.setUncompressed(augmented);
+                installed = true;
+            } finally {
+                if (!installed) augmented.release();
+            }
+        }
+        batch.modify();
     }
 
     @Override public synchronized void flush(ChannelHandlerContext ctx) throws Exception {

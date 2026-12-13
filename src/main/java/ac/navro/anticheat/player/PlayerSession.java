@@ -1062,6 +1062,11 @@ public final class PlayerSession {
     }
 
     private boolean receiveClientInternal(BedrockPacket packet, long maxBalanceAdvantageMs) {
+        if (detectionEnabled && ac.navro.anticheat.util.diagnostics.ItemUseDiagnostics.enabled()
+                && (packet instanceof InventoryTransactionPacket
+                    || packet instanceof org.cloudburstmc.protocol.bedrock.packet.PlayerActionPacket
+                    || packet instanceof org.cloudburstmc.protocol.bedrock.packet.MobEquipmentPacket))
+            authInputPackets().itemUse().traceClientPacket(packet);
         if (player.disconnectRequested()) return false;
         if (vehicleHardSetback != null && vehicleHardSetback.blocks(packet)) return false;
         if (ac.navro.proxy.network.backend.BackendStateSync.privatePacket(packet)) return false;
@@ -1133,7 +1138,8 @@ public final class PlayerSession {
             var embedded = blockPlacementHandler().embeddedTransaction(input);
             boolean accepted =
                     embedded != null && blockPlacementHandler().handleTransaction(embedded);
-            if (embedded != null && player.worldDiagnostics() != null) {
+            if (embedded != null && (player.worldDiagnostics() != null
+                    || ac.navro.anticheat.util.diagnostics.ItemUseDiagnostics.enabled())) {
                 authInputPackets()
                         .itemUse()
                         .traceTransaction(
@@ -1340,7 +1346,8 @@ public final class PlayerSession {
                         org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket
                                 transaction) {
             var result = PlayerInventoryPackets.onTransactionReceive(this, transaction);
-            if (player.worldDiagnostics() != null) {
+            if (player.worldDiagnostics() != null
+                    || ac.navro.anticheat.util.diagnostics.ItemUseDiagnostics.enabled()) {
                 authInputPackets()
                         .itemUse()
                         .traceTransaction(transaction, "standalone", result.name());

@@ -13,6 +13,7 @@ import io.netty.channel.EventLoopGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.nio.NioDatagramChannel;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -126,6 +127,8 @@ public final class NavroProxy {
         var adapterCommand = new ArrayList<>(List.of(javaCommand));
         adapterCommand.addAll(JvmMemoryLimit.jvmArguments(
                 NetworkConfig.loadMaxMemory(), List.of()));
+        adapterCommand.addAll(JvmMemoryLimit.adapterTieredCompilationArguments(
+                ManagementFactory.getRuntimeMXBean().getInputArguments()));
         adapterCommand.addAll(List.of("-cp", adapterClasspath,
                 "ac.navro.proxy.nethernet.NetherNetAdapter", Integer.toString(config.adapterPort()),
                 "--backend-type", config.backendType()));

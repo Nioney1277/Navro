@@ -27,6 +27,8 @@ public class ItemUseTracker<I> {
         default boolean transactionDrivenUse() { return false; }
 
         default boolean acknowledgedItemUse() { return false; }
+
+        default boolean authInputUseRestart() { return false; }
         default int crossbowChargeDuration(I item) { return 25; }
         default boolean continuesUseAfterConsumption(I item) { return false; }
         default I itemAfterConsumption(I item) { return item; }
@@ -66,6 +68,9 @@ public class ItemUseTracker<I> {
     private long lastMetadataTrueSentPlayerTick = Long.MIN_VALUE;
     private long lastMetadataFalseAckPlayerTick = Long.MIN_VALUE;
 
+    private long metadataRevision;
+    private long lastMetadataStopRevision;
+
 
     private Boolean lastAcknowledgedMetadataUsing;
     private boolean awaitingMetadataStartConfirmation;
@@ -81,6 +86,7 @@ public class ItemUseTracker<I> {
     private long acceptedInputCount;
     private long useStartInputCount = -1;
     private long pendingConsumeClickTick = -1;
+    private ReleasedUse<I> releasedUse;
 
     public ItemUseTracker(final Context<I> context) {
         this.context = context;
@@ -171,6 +177,8 @@ public class ItemUseTracker<I> {
     }
 
     public void onMovementMetadataSent(final boolean using) {
+        ++this.metadataRevision;
+        if (!using) this.lastMetadataStopRevision = this.metadataRevision;
         context.stage("USE_METADATA_SENT_BEGIN", "using", using,
                 "lastMetadataTrueSentPlayerTick", this.lastMetadataTrueSentPlayerTick);
         if (using) {
@@ -225,6 +233,11 @@ public class ItemUseTracker<I> {
         var ack = new ItemUseConfirmation.Metadata(using, context.playerTick());
         this.onMovementMetadataSent(using);
         if (context.acknowledgedItemUse() && this.useFromTransaction) {
+            if (!using && this.confirmation.isAwaitingReleaseStop()) {
+
+
+                this.lastUseStateChangeTick = context.playerTick();
+            }
             this.confirmation.sent(ack, wasUsing, this.pendingConsumeClickTick >= 0);
         }
         return ack;
@@ -362,12 +375,33 @@ public class ItemUseTracker<I> {
 
     public void release() {
         context.event("USE_RELEASE_BEGIN");
-
-
-
+        var restart = this.releasedUse;
+        if (context.acknowledgedItemUse() && context.authInputUseRestart()
+                && this.usedItem != this.airItem && this.javaItemId != -1
+                && !context.isNull(this.usedItem) && context.canRelease(this.usedItem)) {
+            restart = new ReleasedUse<>(copy(this.usedItem), this.metadataRevision);
+        }
         this.buttonReleasePending = this.useButtonLatched;
         this.releaseState(false);
+        this.releasedUse = restart;
         context.event("USE_RELEASE_END");
+    }
+
+
+    public boolean restartReleasedUse(final I heldItem) {
+        if (!context.acknowledgedItemUse() || !context.authInputUseRestart()
+                || context.hasFlag(USING_ITEM) || this.releasedUse == null) return false;
+        var released = this.releasedUse;
+        if (heldItem == null || context.isNull(heldItem)
+                || !context.sameDefinition(heldItem, released.item()) || !context.canRelease(heldItem)) {
+            this.releasedUse = null;
+            return false;
+        }
+        this.use(heldItem, context.nativeItemId(heldItem), false);
+        boolean stopped = this.lastMetadataStopRevision > released.metadataRevision();
+        this.confirmation.restartAfterRelease(stopped);
+        context.event("USE_RESTARTED_FROM_AUTH_INPUT", "serverStopObserved", stopped);
+        return true;
     }
 
     public void completeUse() {
@@ -401,6 +435,7 @@ public class ItemUseTracker<I> {
         context.event("USE_CLEAR_STATE_BEGIN", "clearButtonLatch", clearButtonLatch);
 
         this.usedItem = this.airItem;
+        this.releasedUse = null;
         this.javaItemId = -1;
         this.dirtyUsing = DirtyUsing.NONE;
         this.awaitingMetadataStartConfirmation = false;
@@ -458,9 +493,11 @@ public class ItemUseTracker<I> {
                 this.awaitingMetadataStartConfirmation, this.predictionUsingItem,
                 this.predictionAction, this.predictionInputTick,
                 this.predictionItemSlowdownFactor,
-                context.sinceTridentUse(), new ClientUseState(this.useFromTransaction,
+                context.sinceTridentUse(), new ClientUseState<>(this.useFromTransaction,
                         this.lastUseStateChangeTick, this.acceptedInputCount,
-                        this.useStartInputCount, this.pendingConsumeClickTick));
+                        this.useStartInputCount, this.pendingConsumeClickTick,
+                        this.releasedUse == null ? null : new ReleasedUse<>(
+                                copy(this.releasedUse.item()), this.releasedUse.metadataRevision())));
     }
 
     public void restore(final Snapshot<I> snapshot) {
@@ -487,6 +524,10 @@ public class ItemUseTracker<I> {
             this.acceptedInputCount = state.inputCount();
             this.useStartInputCount = state.startInputCount();
             this.pendingConsumeClickTick = state.consumeClickTick();
+            this.releasedUse = state.releasedUse() == null ? null : new ReleasedUse<>(
+                    copy(state.releasedUse().item()), state.releasedUse().metadataRevision());
+        } else {
+            this.releasedUse = null;
         }
         context.sinceTridentUse(snapshot.sinceTridentUse());
         context.stage("USE_RESTORE_END");
@@ -504,11 +545,14 @@ public class ItemUseTracker<I> {
                            boolean predictionAction,
                            long predictionInputTick,
                            float predictionItemSlowdownFactor,
-                           int sinceTridentUse, ClientUseState clientUseState) {
+                           int sinceTridentUse, ClientUseState<I> clientUseState) {
     }
 
-    public record ClientUseState(boolean fromTransaction, long stateChangeTick,
-                                 long inputCount, long startInputCount, long consumeClickTick) { }
+    public record ClientUseState<I>(boolean fromTransaction, long stateChangeTick,
+                                 long inputCount, long startInputCount, long consumeClickTick,
+                                 ReleasedUse<I> releasedUse) { }
+
+    public record ReleasedUse<I>(I item, long metadataRevision) { }
 
 
     public void onHotbarSlotChanged(final I newHeldItem) {
@@ -521,6 +565,10 @@ public class ItemUseTracker<I> {
 
     public void onHeldItemChanged(final I newHeldItem) {
         context.stage("USE_HELD_ITEM_CHANGED");
+        if (this.releasedUse != null && (newHeldItem == null || context.isNull(newHeldItem)
+                || !context.sameDefinition(newHeldItem, this.releasedUse.item()))) {
+            this.releasedUse = null;
+        }
         if ((!context.hasFlag(USING_ITEM) && !(context.transactionDrivenUse() && this.useButtonLatched))
                 || this.usedItem == this.airItem
                 || context.sameDefinition(newHeldItem, this.usedItem)
@@ -543,6 +591,7 @@ public class ItemUseTracker<I> {
 
         if (context.acknowledgedItemUse()) {
             if (context.isNull(usedItem) || !canBeUse(usedItem, itemId)) return;
+            this.releasedUse = null;
             this.confirmation.reset();
             this.useFromTransaction = true;
             this.lastUseStateChangeTick = context.playerTick();

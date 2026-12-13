@@ -50,6 +50,16 @@ public final class JvmMemoryLimit {
         return result;
     }
 
+
+
+
+
+    public static List<String> adapterTieredCompilationArguments(List<String> inherited) {
+        return inherited.stream()
+                .filter(argument -> argument.matches("-XX:TieredStopAtLevel=[1-4]"))
+                .toList();
+    }
+
     public static void apply(String mainClass, String[] args) throws Exception {
         long bytes = NetworkConfig.loadMaxMemory();
         if (bytes == 0 || Long.toString(bytes).equals(System.getProperty(APPLIED))) return;

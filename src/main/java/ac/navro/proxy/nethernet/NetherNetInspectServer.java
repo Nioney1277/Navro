@@ -140,6 +140,7 @@ public final class NetherNetInspectServer {
             },key,selectedBackendKey,rakNetBackend,rakNetFrontend,selectedPeer,backendSigningKey,backendType)){
                 if(detectBridge){out.writeInt(magic);out.flush();}
                 Set<String> observed=new HashSet<>();
+                boolean diagnostics=ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.enabled();
                 boolean verbose=!grouped||Boolean.getBoolean("navro.nethernet.trace-batches");
                 long groups=0, requests=0;
                 int largestGroup=0;
@@ -154,7 +155,7 @@ public final class NetherNetInspectServer {
                             int direction=batch.direction();
                             var result=direction==2?session.tick():session.process(direction==1,batch.payload());
                             writeReply(out,result,duplex);
-                            if(direction!=2&&(verbose||firstSeen(observed,direction,result.packets()))){
+                            if(diagnostics&&direction!=2&&(verbose||firstSeen(observed,direction,result.packets()))){
                                 System.out.println(gson.toJson(Map.of("event","nethernet_batch","backend",direction==1,
                                         "packets",result.packets(),"authenticated",result.authenticated(),"mode",session.mode(),
                                         "clientPackets",result.clientbound().size(),"backendPackets",result.backendbound().size())));

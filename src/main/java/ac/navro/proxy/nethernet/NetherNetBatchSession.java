@@ -183,7 +183,8 @@ public final class NetherNetBatchSession implements AutoCloseable {
             state.blockPlacementHandler().setTransports(packet->{
                 state.onClientPacketForwarded(packet);queueBackend(packet);return true;
             },this::queueClient);
-            state.player().setWorldDiagnostics(new ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics(
+            if (ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.enabled())
+                state.player().setWorldDiagnostics(new ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics(
                     state.player(),state.world(),UUID.randomUUID().toString(),
                     ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.fileSink()));
         }
@@ -426,7 +427,7 @@ public final class NetherNetBatchSession implements AutoCloseable {
             }
             if(!changed && (legacyFrontendEncoding==null || legacyFrontendEncoding==legacyBackendEncoding))forwarded=batch;
             else if(!kept.isReadable())forwarded=null;
-            else forwarded=wrapPayload(io.netty.buffer.ByteBufUtil.getBytes(kept),!backend);
+            else forwarded=wrapPayload(kept,!backend);
         }finally{stream.release();kept.release();}
         if (backend && forwarded != null && frontendCipher != null)
             forwarded = frontendCipher.encrypt(forwarded);
@@ -529,12 +530,12 @@ public final class NetherNetBatchSession implements AutoCloseable {
                         if (!tasks.isEmpty()) localPublications.add(List.copyOf(tasks));
                     } else appendClosingMarker(payload, tasks, publications);
                 }
-                if (payload.isReadable()) extra.add(wrapPayload(io.netty.buffer.ByteBufUtil.getBytes(payload), false));
+                if (payload.isReadable()) extra.add(wrapPayload(payload, false));
             }
             if (keepalive && !state.player().usesEstimatedClientState() && extra.isEmpty()) {
                 payload.clear();
                 appendClosingMarker(payload, List.of(), publications);
-                extra.add(wrapPayload(io.netty.buffer.ByteBufUtil.getBytes(payload), false));
+                extra.add(wrapPayload(payload, false));
             }
         } finally { payload.release(); }
         for(BedrockPacket packet;(packet=backendSyncQueue.poll())!=null;) {
@@ -671,15 +672,15 @@ public final class NetherNetBatchSession implements AutoCloseable {
     private byte[] wrapFrame(byte[] frame,boolean backend) throws IOException {
         var batch=Unpooled.buffer();try{
             VarInts.writeUnsignedInt(batch,frame.length);batch.writeBytes(frame);
-            return wrapPayload(io.netty.buffer.ByteBufUtil.getBytes(batch),backend);
+            return wrapPayload(batch,backend);
         }finally{batch.release();}
     }
-    private byte[] wrapPayload(byte[] payload,boolean backend) throws IOException {
+    private byte[] wrapPayload(io.netty.buffer.ByteBuf payload,boolean backend) throws IOException {
         if(legacyFrontendEncoding!=null)return ConnectionBatchSession.pack(payload,backend?legacyBackendEncoding:legacyFrontendEncoding);
-        if(!compressed)return payload;
+        if(!compressed)return io.netty.buffer.ByteBufUtil.getBytes(payload);
         if(state.player().protocolVersion()<649)return ConnectionBatchSession.pack(payload,ConnectionBatchSession.Encoding.RAW);
-        byte[] prefixed=new byte[payload.length+1];prefixed[0]=(byte)255;
-        System.arraycopy(payload,0,prefixed,1,payload.length);return prefixed;
+        byte[] prefixed=new byte[payload.readableBytes()+1];prefixed[0]=(byte)255;
+        payload.getBytes(payload.readerIndex(),prefixed,1,payload.readableBytes());return prefixed;
     }
     private byte[] encodeFrame(BedrockPacket packet)throws Exception{
         var frame=Unpooled.buffer();try{

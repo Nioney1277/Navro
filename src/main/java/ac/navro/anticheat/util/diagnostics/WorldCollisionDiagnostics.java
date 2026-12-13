@@ -39,6 +39,10 @@ public final class WorldCollisionDiagnostics {
     public WorldCollisionDiagnostics(NavroPlayer player,CompensatedWorld world,String session,Consumer<Map<String,Object>> sink){
         this.player=player;this.world=world;this.session=session;this.sink=sink;
     }
+    public static boolean enabled() {
+        return Boolean.parseBoolean(System.getProperty("navro.diagnostics",
+                System.getenv().getOrDefault("NAVRO_DIAGNOSTICS", "true")));
+    }
     public static Consumer<Map<String,Object>> fileSink(){return FileSink.INSTANCE::offer;}
     public static String logPath(){return FileSink.PATH.toAbsolutePath().toString();}
     public static Map<String,Object> fields(Object... pairs){

@@ -143,7 +143,7 @@ final class ConnectionBatchSession implements AutoCloseable {
                     writeFrame(output, original);
                 } finally { io.netty.util.ReferenceCountUtil.safeRelease(packet); }
             }
-            byte[] forwarded = output.isReadable() ? pack(ByteBufUtil.getBytes(output), destination) : null;
+            byte[] forwarded = output.isReadable() ? pack(output, destination) : null;
             if (forwarded != null && backend && frontendCipher != null) forwarded = frontendCipher.encrypt(forwarded);
             if(forwarded!=null&&!backend&&raknetBackend!=null&&backendCipher==null&&backendHandshakeDeadline!=0) {
                 if(pendingBackendGame.size()>=128||forwarded.length>4*1024*1024-pendingBackendGameBytes)
@@ -226,6 +226,23 @@ final class ConnectionBatchSession implements AutoCloseable {
         var deflater = new Deflater(6, encoding != Encoding.ZLIB);
         try (var out = new ByteArrayOutputStream()) {
             deflater.setInput(bytes); deflater.finish(); byte[] chunk = new byte[8192];
+            while (!deflater.finished()) out.write(chunk, 0, deflater.deflate(chunk));
+            return out.toByteArray();
+        } finally { deflater.end(); }
+    }
+    static byte[] pack(ByteBuf bytes, Encoding encoding) throws IOException {
+        int size = bytes.readableBytes();
+        if (size > LIMIT) throw new IOException("Oversized batch");
+        if (encoding == Encoding.NONE) return ByteBufUtil.getBytes(bytes);
+        if (encoding == Encoding.PREFIXED) {
+            byte[] prefixed = new byte[size + 1]; prefixed[0] = (byte)255;
+            bytes.getBytes(bytes.readerIndex(), prefixed, 1, size); return prefixed;
+        }
+        var deflater = new Deflater(6, encoding != Encoding.ZLIB);
+        try (var out = new ByteArrayOutputStream()) {
+            if (bytes.hasArray()) deflater.setInput(bytes.array(), bytes.arrayOffset() + bytes.readerIndex(), size);
+            else deflater.setInput(bytes.nioBuffer());
+            deflater.finish(); byte[] chunk = new byte[8192];
             while (!deflater.finished()) out.write(chunk, 0, deflater.deflate(chunk));
             return out.toByteArray();
         } finally { deflater.end(); }

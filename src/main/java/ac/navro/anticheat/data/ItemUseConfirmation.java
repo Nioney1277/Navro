@@ -5,7 +5,7 @@ public final class ItemUseConfirmation {
     public record Metadata(boolean using, long sentTick) { }
 
     private enum ServerUseStart {
-        ALLOW_REPEATED_FLAG, AWAITING_PREVIOUS_START, AWAITING_NEW_START, OBSERVED
+        ALLOW_REPEATED_FLAG, AWAITING_PREVIOUS_START, AWAITING_STOP, AWAITING_NEW_START, OBSERVED
     }
 
     private Metadata pending;
@@ -27,13 +27,20 @@ public final class ItemUseConfirmation {
                 ? ServerUseStart.AWAITING_NEW_START : ServerUseStart.AWAITING_PREVIOUS_START);
     }
 
+
+    public void restartAfterRelease(boolean serverStopped) {
+        reset(serverStopped ? ServerUseStart.AWAITING_NEW_START : ServerUseStart.AWAITING_STOP);
+    }
+
     public void sent(Metadata ack, boolean wasUsing, boolean pendingConsume) {
         if (!ack.using()) {
-            if (pendingConsume && start == ServerUseStart.OBSERVED) {
+            if (start == ServerUseStart.AWAITING_STOP
+                    || pendingConsume && start == ServerUseStart.OBSERVED) {
                 reset(ServerUseStart.AWAITING_NEW_START);
             }
             return;
         }
+        if (start == ServerUseStart.AWAITING_STOP) return;
         if (start == ServerUseStart.AWAITING_PREVIOUS_START) {
             start = ServerUseStart.AWAITING_NEW_START;
             return;
@@ -57,4 +64,5 @@ public final class ItemUseConfirmation {
 
     public boolean hasPending() { return pending != null; }
     public boolean isConfirmed() { return confirmed; }
+    boolean isAwaitingReleaseStop() { return start == ServerUseStart.AWAITING_STOP; }
 }

@@ -170,8 +170,8 @@ public final class CollisionPhysicsState {
     }
 
     public Snapshot snapshot() {
-        return new Snapshot(inputTick, actors, shulkers, Map.copyOf(blockQueries),
-                movementEntries, movementQuery, tolerance, enforceBoatStep, selectedStartY, blockPush.clone(),
+        return new Snapshot(inputTick, actors, shulkers, blockQueries,
+                movementEntries, movementQuery, tolerance, enforceBoatStep, selectedStartY, blockPush,
                 oneWayBlocks, pushTowardsClosestSpace, inputStartResolveAcceptedOverlaps, resolveAcceptedOverlaps,
                 closestSpaceRequested, inputStartClosestSpaceRequested, historicalWorldQueryFrame,
                 historical.snapshot(), inputStartHistorical, position.snapshot(), inputStartPosition, landing.snapshot(),
@@ -207,7 +207,7 @@ public final class CollisionPhysicsState {
         tolerance = snapshot.tolerance();
         enforceBoatStep = snapshot.enforceBoatStep();
         selectedStartY = snapshot.selectedStartY();
-        blockPush = snapshot.blockPush().clone();
+        blockPush = snapshot.blockPush();
         oneWayBlocks = snapshot.oneWayBlocks();
         pushTowardsClosestSpace = snapshot.pushTowardsClosestSpace();
         inputStartResolveAcceptedOverlaps = snapshot.inputStartResolveAcceptedOverlaps();

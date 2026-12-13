@@ -66,6 +66,11 @@ func main() {
 		slog.Info("backend signing key pair created", "publicKey", backendPublicKeyPath(*initSigningKey))
 		return
 	}
+	stopProfiling, err := startProfiling(os.Getenv("NAVRO_PPROF_LISTEN"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer stopProfiling()
 	var signer *rsa.PrivateKey
 	if *backendSigningKey != "" {
 		var err error

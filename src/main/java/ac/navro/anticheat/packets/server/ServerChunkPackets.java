@@ -29,13 +29,19 @@ public final class ServerChunkPackets {
     private long paletteGeneration;
     private static final int MAX_BLOB_BYTES=16*1024*1024,MAX_PENDING=4096;
     private void trace(String event,Object... values){var log=player.worldDiagnostics();if(log!=null)log.event(event,WorldCollisionDiagnostics.fields(values));}
-    private void queueAck(BedrockPacket packet,Map<String,Object> fields,Runnable task){
+    private void queueAck(BedrockPacket packet,java.util.function.Supplier<Map<String,Object>> fields,Runnable task){
         long generation = paletteGeneration;
-        String kind=packet.getClass().getSimpleName();fields.put("packet",kind);fields.put("encoderAttached",player.getEntityBatchEncoder()!=null);
-        var log=player.worldDiagnostics();long id=log==null?-1:log.event("world_queued",fields);
+        String kind=packet.getClass().getSimpleName();
+        var log=player.worldDiagnostics();
+        final long id;
+        if(log==null)id=-1;
+        else {
+            var details=fields.get();details.put("packet",kind);details.put("encoderAttached",player.getEntityBatchEncoder()!=null);
+            id=log.event("world_queued",details);
+        }
         player.queueAcknowledgment(packet,()->{
             if (generation != paletteGeneration) return;
-            trace("world_ack","worldEvent",id,"packet",kind,"ackId",player.getLatencyTracker().currentAcknowledgmentId(),
+            if(player.worldDiagnostics()!=null) trace("world_ack","worldEvent",id,"packet",kind,"ackId",player.getLatencyTracker().currentAcknowledgmentId(),
                     "confirmationSource",player.usesEstimatedClientState()?"ESTIMATED_STATE":"RESPONSE_BARRIER");
             try{task.run();}catch(RuntimeException|Error error){trace("world_task_error","worldEvent",id,"error",error.toString());throw error;}
         });
@@ -70,11 +76,11 @@ public final class ServerChunkPackets {
             world.apply(dimensions);trace("world_registry","kind","DimensionData");
         } else if (packet instanceof ChunkRadiusUpdatedPacket radius) {
             final int value = radius.getRadius();
-            queueAck(packet,WorldCollisionDiagnostics.fields("radius",value), () -> world.setRadius(value));
+            queueAck(packet,()->WorldCollisionDiagnostics.fields("radius",value), () -> world.setRadius(value));
         } else if (packet instanceof NetworkChunkPublisherUpdatePacket publisher) {
             final Vector3i position = publisher.getPosition();
             final int radius = publisher.getRadius();
-            queueAck(packet,WorldCollisionDiagnostics.fields("center",String.valueOf(position),"radius",radius), () -> {
+            queueAck(packet,()->WorldCollisionDiagnostics.fields("center",String.valueOf(position),"radius",radius), () -> {
                 world.setRadiusCenter(position);
                 world.setRadius(radius);
 
@@ -86,7 +92,7 @@ public final class ServerChunkPackets {
                 ByteBuf data=entry.getValue();if(data.readableBytes()>MAX_BLOB_BYTES){trace("blob_oversize","hash",entry.getLongKey(),"bytes",data.readableBytes());continue;}
                 byte[] bytes=new byte[data.readableBytes()];data.getBytes(data.readerIndex(),bytes);snapshots.put(entry.getLongKey(),bytes);
             }
-            queueAck(packet,WorldCollisionDiagnostics.fields("blobs",snapshots.size()),()->{
+            queueAck(packet,()->WorldCollisionDiagnostics.fields("blobs",snapshots.size()),()->{
                 cleanupPending();for(var entry:snapshots.entrySet())acceptBlob(entry.getKey(),entry.getValue());
             });
         } else if (packet instanceof LevelChunkPacket chunk) {
@@ -94,7 +100,7 @@ public final class ServerChunkPackets {
             if (dimension < 0 || dimension > 2) return;
             final long revision=world.bucketPredictionRevision();final int x=chunk.getChunkX(),z=chunk.getChunkZ();
             if(chunk.isRequestSubChunks()){
-                queueAck(packet,WorldCollisionDiagnostics.fields("dimension",dimension,"chunk",List.of(x,z),"partial",true),()->{
+                queueAck(packet,()->WorldCollisionDiagnostics.fields("dimension",dimension,"chunk",List.of(x,z),"partial",true),()->{
                     if(dimension!=world.dimension()){trace("world_discard_dimension","dimension",dimension);return;}
                     cleanupPending();world.ensurePartialColumn(x,z);trace("column_announced","chunk",List.of(x,z));
                 });return;
@@ -109,7 +115,7 @@ public final class ServerChunkPackets {
                         : CompensatedWorld.CachedChunk.network(world.minY(dimension),world.maxY(dimension),(world.maxY(dimension)-world.minY(dimension))>>4,world.airNetworkId());
                 for(int i=0;i<Math.max(0,count);i++)snapshot.invalidateSection(i);
             }else snapshot=readLevelChunk(chunk,world.minY(dimension),world.maxY(dimension),world.airNetworkId(),error->trace("level_chunk_parse_error","chunk",List.of(x,z),"error",error),world.protocolVersion(),world::networkIdForLegacy);
-            queueAck(packet,WorldCollisionDiagnostics.fields("dimension",dimension,"chunk",List.of(x,z),"sections",count,"cached",chunk.isCachingEnabled(),"sentRevision",revision),()->{
+            queueAck(packet,()->WorldCollisionDiagnostics.fields("dimension",dimension,"chunk",List.of(x,z),"sections",count,"cached",chunk.isCachingEnabled(),"sentRevision",revision),()->{
                 if(dimension!=world.dimension()){trace("world_discard_dimension","dimension",dimension);return;}
                 snapshot.markLoaded(player.tick());
                 cleanupPending();clearPendingColumn(x,z);world.putAcknowledgedChunk(x,z,snapshot,revision);
@@ -135,7 +141,7 @@ public final class ServerChunkPackets {
                 if(data.getResult()==SubChunkRequestResult.SUCCESS&&layers!=null&&data.getBlobId()!=null&&data.getData()!=null&&data.getData().isReadable()&&data.getData().readableBytes()<=MAX_BLOB_BYTES){inline=new byte[data.getData().readableBytes()];data.getData().getBytes(data.getData().readerIndex(),inline);}
                 snapshots.add(new Snapshot(key,layers,data.getBlobId(),inline,data.getResult()));
             }
-            queueAck(packet,WorldCollisionDiagnostics.fields("dimension",dimension,"sectionCount",snapshots.size(),"sections",snapshots.stream().limit(64).map(snap->WorldCollisionDiagnostics.fields("position",List.of(snap.key().x(),snap.key().y(),snap.key().z()),"result",snap.result().toString(),"inlineKnown",snap.layers()!=null,"blob",snap.hash())).toList(),"sentRevision",revision),()->{
+            queueAck(packet,()->WorldCollisionDiagnostics.fields("dimension",dimension,"sectionCount",snapshots.size(),"sections",snapshots.stream().limit(64).map(snap->WorldCollisionDiagnostics.fields("position",List.of(snap.key().x(),snap.key().y(),snap.key().z()),"result",snap.result().toString(),"inlineKnown",snap.layers()!=null,"blob",snap.hash())).toList(),"sentRevision",revision),()->{
                 if(dimension!=world.dimension()){trace("world_discard_dimension","dimension",dimension);return;}
                 cleanupPending();for(var snapshot:snapshots){if(snapshot.inline()!=null)acceptBlob(snapshot.hash(),snapshot.inline());section(snapshot.key(),snapshot.layers(),snapshot.hash(),revision);}
             });
@@ -152,12 +158,12 @@ public final class ServerChunkPackets {
         } else if (packet instanceof BlockEventPacket event) {
             final Vector3i position = event.getBlockPosition();
             final int type = event.getEventType(), data = event.getEventData();
-            if (position != null && type == 1) queueAck(packet,WorldCollisionDiagnostics.fields("position",position.toString(),"type",type,"data",data), () ->
+            if (position != null && type == 1) queueAck(packet,()->WorldCollisionDiagnostics.fields("position",position.toString(),"type",type,"data",data), () ->
                     world.handleCollisionBlockEvent(position.getX(), position.getY(), position.getZ(), type, data));
         } else if (packet instanceof BlockEntityDataPacket entity) {
             final Vector3i position = entity.getBlockPosition();
             final var tag = ItemUtil.copyTag(entity.getData());
-            if (position != null && tag != null) queueAck(packet,WorldCollisionDiagnostics.fields("position",position.toString()), () ->
+            if (position != null && tag != null) queueAck(packet,()->WorldCollisionDiagnostics.fields("position",position.toString()), () ->
                     world.updateBlockEntityTag(position.getX(), position.getY(), position.getZ(), tag));
         }
     }
@@ -165,21 +171,22 @@ public final class ServerChunkPackets {
     private void queueUpdates(BedrockPacket packet, List<BlockUpdate> updates) {
         final long revision = world.bucketPredictionRevision();
         final int dimension = world.dimension();
-        queueAck(packet,WorldCollisionDiagnostics.fields("dimension",dimension,"updateCount",updates.size(),"updates",updates.stream().limit(64).map(update->List.of(update.x,update.y,update.z,update.layer,update.networkId)).toList(),"sentRevision",revision), () -> {
+        queueAck(packet,()->WorldCollisionDiagnostics.fields("dimension",dimension,"updateCount",updates.size(),"updates",updates.stream().limit(64).map(update->List.of(update.x,update.y,update.z,update.layer,update.networkId)).toList(),"sentRevision",revision), () -> {
             if(dimension!=world.dimension()){trace("world_discard_dimension","dimension",dimension);return;}
             cleanupPending();
             for(BlockUpdate update:updates){
                 var key=new SectionKey(dimension,update.x>>4,update.y>>4,update.z>>4);Pending waiting=pending.get(key);
                 if(waiting!=null){var cell=new Cell(update.x,update.y,update.z,update.layer);if(!waiting.overlays.containsKey(cell))overlayCount++;waiting.overlays.put(cell,new Overlay(update,revision));}
-                int previous=world.getRawBlockAt(update.x,update.y,update.z,update.layer);
+                boolean logging=player.worldDiagnostics()!=null;
+                int previous=logging?world.getRawBlockAt(update.x,update.y,update.z,update.layer):0;
                 boolean applied=world.applyAcknowledgedBlock(update.x,update.y,update.z,update.layer,update.networkId,revision);
-                trace("block_applied","position",List.of(update.x,update.y,update.z),"layer",update.layer,"from",previous,"to",update.networkId,"accepted",applied,"stored",world.getRawBlockAt(update.x,update.y,update.z,update.layer),"sentRevision",revision);
+                if(logging) trace("block_applied","position",List.of(update.x,update.y,update.z),"layer",update.layer,"from",previous,"to",update.networkId,"accepted",applied,"stored",world.getRawBlockAt(update.x,update.y,update.z,update.layer),"sentRevision",revision);
                 while(overlayCount>4096&&!pending.isEmpty()){var oldest=pending.keySet().iterator().next();removePending(oldest);trace("subchunk_pending_evicted","section",oldest.toString(),"reason","overlay_limit");}
             }
         });
     }
 
-    private static int[][] airSection(int air){int[][] layers=new int[2][4096];for(int[] layer:layers)Arrays.fill(layer,air);return layers;}
+    private static int[][] airSection(int air){return new int[][]{{air},{air}};}
     private int[][] readSection(ByteBuf bytes,int expectedY){
         if(bytes==null||!bytes.isReadable())return null;
         try{
@@ -284,8 +291,7 @@ public final class ServerChunkPackets {
     private static int[][] native313Layers(int[][] layers, int air) {
         if (layers.length == 0) return airSection(air);
         if (layers.length == 1) {
-            int[] extra = new int[4096]; Arrays.fill(extra, air);
-            return new int[][]{layers[0], extra};
+            return new int[][]{layers[0], {air}};
         }
         return layers;
     }
@@ -320,15 +326,34 @@ public final class ServerChunkPackets {
         final int[] palette = new int[Math.max(1, paletteSize)];
         for (int i = 0; i < paletteSize; i++) palette[i] = VarInts.readInt(stream);
         if (paletteSize == 0) palette[0] = air;
+        if (versionId == 0) return new int[]{palette[0]};
+        final int mask = (1 << versionId) - 1;
+        final int uniformIndex = words[0] & mask;
+        if (packedValuesAreUniform(words, versionId, entriesPerWord, uniformIndex)) {
+            if (strict && uniformIndex >= paletteSize)
+                throw new IllegalArgumentException("Invalid block palette index " + uniformIndex);
+            return new int[]{uniformIndex < palette.length ? palette[uniformIndex] : air};
+        }
         final int[] blocks = new int[4096];
         for (int i = 0; i < blocks.length; i++) {
-            final int paletteIndex = versionId == 0 ? 0
-                    : (words[i / entriesPerWord] >>> ((i % entriesPerWord) * versionId)) & ((1 << versionId) - 1);
+            final int paletteIndex = (words[i / entriesPerWord] >>> ((i % entriesPerWord) * versionId)) & mask;
             if (strict && (paletteIndex < 0 || paletteIndex >= paletteSize))
                 throw new IllegalArgumentException("Invalid block palette index " + paletteIndex);
             blocks[i] = paletteIndex >= 0 && paletteIndex < palette.length ? palette[paletteIndex] : air;
         }
         return blocks;
+    }
+
+    private static boolean packedValuesAreUniform(int[] words, int bits, int entriesPerWord, int value) {
+        int fullWord = 0;
+        for (int entry = 0; entry < entriesPerWord; entry++) fullWord |= value << (entry * bits);
+        for (int word = 0; word < words.length - 1; word++)
+            if (words[word] != fullWord) return false;
+
+        int remainingEntries = 4096 - (words.length - 1) * entriesPerWord;
+        int finalWord = 0;
+        for (int entry = 0; entry < remainingEntries; entry++) finalWord |= value << (entry * bits);
+        return words[words.length - 1] == finalWord;
     }
 
     public static boolean finishLoadingScreen(NavroPlayer player, ServerboundLoadingScreenPacket packet) {

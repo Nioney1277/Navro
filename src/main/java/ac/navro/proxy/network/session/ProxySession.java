@@ -124,7 +124,7 @@ public final class ProxySession {
         state.player().setCorrectionRequestSink(this::log);
         state.player().setMaxBalanceAdvantageMs(proxy.config().maxBalanceAdvantageMs());
         state.setDetectionEnabled(true);
-        if(proxy.config().debug()){
+        if(proxy.config().debug()&&ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.enabled()){
             var trace=new ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics(state.player(),state.world(),java.util.UUID.randomUUID().toString(),ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.fileSink());
             state.player().setWorldDiagnostics(trace);trace.event("session_open",ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.fields("remote",client.getSocketAddress().toString()));
             log("world/collision diagnostics: "+ac.navro.anticheat.util.diagnostics.WorldCollisionDiagnostics.logPath());

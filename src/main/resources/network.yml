@@ -1,29 +1,29 @@
+# Used by bin/navro-proxy when it is started without command-line options.
+# Choose the client and backend transports independently.
 
-
-
-
-
-
-
+# Maximum Java heap (-Xmx): 512M, 2G, or a whole number of MiB (minimum 16M).
+# 0 keeps JVM/startup-script defaults. Requires a full restart, not /navro reload.
+# Applies to each Java process, including the NetherNet adapter. Total memory
+# also includes native/network buffers and thread stacks; the Go transport is separate.
 max-memory: 0
 
 frontend: raknet
-
-
+# Accept self-signed legacy RakNet logins without Xbox authentication.
+# Both frontend and backend must use RakNet with backend-auth: native.
 allow-offline-login: false
 listen: 0.0.0.0:19132
 backend-transport: raknet
 backend-address: 127.0.0.1:19133
-
-
+# auto selects native for RakNet backends, private for NetherNet backends.
+# A remote NetherNet backend-address must use https://host:port.
 backend-auth: auto
 backend-type: navro
 adapter-port: 19138
 smooth-setback: false
 backend-encryption: false
-
+# Required for either backend transport when backend-auth: pmmp-ng.
 backend-signing-key: keys/navro-backend.pem
-
+# Optional when the client frontend is nethernet.
 local-ip: ""
 block-palettes: []
 backend-state-sync: false
