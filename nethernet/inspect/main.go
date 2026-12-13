@@ -44,6 +44,14 @@ func backendRTCAPI() (*webrtc.API, error) {
 }
 
 func main() {
+	// Only the bundled Java launcher supplies this pipe. Its write end closes
+	// even when Windows terminates the JVM without running shutdown hooks.
+	if os.Getenv("NAVRO_WATCH_LAUNCHER_PIPE") == "1" {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			os.Exit(0)
+		}()
+	}
 	frontend := flag.String("frontend", "nethernet", "Client transport: nethernet or raknet")
 	listen := flag.String("listen", "0.0.0.0:19132", "Client listener address")
 	backend := flag.String("backend", "http://127.0.0.1:19134", "Backend URL: http(s)://host:port or raknet://host:port")

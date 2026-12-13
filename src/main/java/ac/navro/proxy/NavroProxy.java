@@ -124,6 +124,7 @@ public final class NavroProxy {
         String adapter = "127.0.0.1:" + config.adapterPort();
         String adapterClasspath=root.resolve("lib")+java.io.File.separator+"*";
         var adapterCommand = new ArrayList<>(List.of(javaCommand));
+        adapterCommand.add("-Dnavro.launcher.pid=" + ProcessHandle.current().pid());
         adapterCommand.addAll(JvmMemoryLimit.jvmArguments(
                 NetworkConfig.loadMaxMemory(), List.of()));
         adapterCommand.addAll(List.of("-cp", adapterClasspath,
@@ -171,7 +172,10 @@ public final class NavroProxy {
                             "-ice-public-port", Integer.toString(config.icePublicPort())));
                 }
             }
-            Process transport = new ProcessBuilder(command).redirectErrorStream(true).start();
+            // The transport's stdin is a private pipe owned by this JVM, even when the console closes.
+            var transportBuilder = new ProcessBuilder(command).redirectErrorStream(true);
+            transportBuilder.environment().put("NAVRO_WATCH_LAUNCHER_PIPE", "1");
+            Process transport = transportBuilder.start();
             Thread transportShutdown = new Thread(() -> stop(transport), "navro-transport-shutdown");
             Runtime.getRuntime().addShutdownHook(transportShutdown);
             adapterProcess.onExit().thenRun(() -> stop(transport));
