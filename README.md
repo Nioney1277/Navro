@@ -19,10 +19,12 @@ It simulates player movement, tracks the client-visible world and checks gamepla
 
 Navro runs on Windows and Linux with **Java 21**.
 
-1. Download a distribution ZIP from the [latest successful build](https://github.com/Nioney1277/Navro/actions/workflows/build.yml).
+1. Download a distribution ZIP from the [latest successful build](https://github.com/globesg/NavroProxy/actions/workflows/build.yml).
 2. Extract the full archive and start Navro to generate its configuration.
 3. Set your backend address in `plugins/Navro/network.yml`, then restart the proxy.
 4. Connect to the proxy's listening address.
+
+**RakNet frontend and backend** (default)
 
 ```yaml
 frontend: raknet
@@ -31,6 +33,33 @@ backend-transport: raknet
 backend-address: 127.0.0.1:19133
 backend-auth: auto
 ```
+
+**NetherNet frontend and private PocketMine-MP-NG backend**
+
+```yaml
+frontend: nethernet
+listen: 0.0.0.0:19136
+backend-transport: nethernet
+backend-address: http://127.0.0.1:19135
+backend-auth: pmmp-ng
+backend-signing-key: keys/navro-backend.pem
+ice-port-range: [19210, 19273]
+```
+
+Enable the bridge's private NetherNet listener on TCP 19135 and install the matching public key in its data directory.
+The frontend uses TCP 19136 for signaling and the inclusive UDP range above for ICE.
+
+For a single UDP port behind NAT, update these entries in the same `network.yml`. Equal endpoints enable UDP multiplexing.
+
+```yaml
+local-ip: "192.168.1.10"
+ice-port-range: [20001, 20001]
+ice-public-address: "203.0.113.5"
+ice-public-port: 0
+```
+
+Replace the example IPs with the proxy's local interface and public IPv4 address.
+Forward TCP 19136 and UDP 20001 to the proxy. If the external UDP port differs, set `ice-public-port` to that port. Zero preserves the local port number.
 
 Start Navro from the extracted distribution:
 

@@ -163,6 +163,14 @@ public final class NavroProxy {
                 command.add(config.backendSigningKey().toString());
             }
             if (!config.localIp().isBlank()) { command.add("-local-ip"); command.add(config.localIp()); }
+            if (config.usesNetherNetFrontend()) {
+                command.addAll(List.of("-ice-port-min", Integer.toString(config.icePortMin()),
+                        "-ice-port-max", Integer.toString(config.icePortMax())));
+                if (!config.icePublicAddress().isEmpty()) {
+                    command.addAll(List.of("-ice-public-address", config.icePublicAddress(),
+                            "-ice-public-port", Integer.toString(config.icePublicPort())));
+                }
+            }
             Process transport = new ProcessBuilder(command).redirectErrorStream(true).start();
             Thread transportShutdown = new Thread(() -> stop(transport), "navro-transport-shutdown");
             Runtime.getRuntime().addShutdownHook(transportShutdown);

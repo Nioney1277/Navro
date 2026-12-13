@@ -77,7 +77,7 @@ func runRakNetFrontend(listen, backend, adapter, backendAuth string) error {
 	if err := validateReverseEndpoints(backend, adapter); err != nil {
 		return err
 	}
-	api, err := rtcAPI("", true)
+	api, err := backendRTCAPI()
 	if err != nil {
 		return err
 	}

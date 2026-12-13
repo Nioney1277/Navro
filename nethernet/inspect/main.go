@@ -27,22 +27,18 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-func rtcAPI(local string, publicPorts bool) (*webrtc.API, error) {
+func rtcSettings() webrtc.SettingEngine {
 	var s webrtc.SettingEngine
 	nethernet.ApplySettings(&s)
 	s.SetIncludeLoopbackCandidate(true)
 	s.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
-	if local != "" {
-		ip := net.ParseIP(local)
-		if ip == nil || ip.To4() == nil || ip.IsUnspecified() {
-			return nil, fmt.Errorf("local-ip must be a local IPv4 address")
-		}
-		s.SetIPFilter(func(candidate net.IP) bool { return candidate.IsLoopback() || candidate.Equal(ip) })
-	}
-	if publicPorts {
-		if err := s.SetEphemeralUDPPortRange(19210, 19273); err != nil {
-			return nil, err
-		}
+	return s
+}
+
+func backendRTCAPI() (*webrtc.API, error) {
+	s := rtcSettings()
+	if err := s.SetEphemeralUDPPortRange(defaultICEMin, defaultICEMax); err != nil {
+		return nil, err
 	}
 	return webrtc.NewAPI(webrtc.WithSettingEngine(s)), nil
 }
@@ -52,7 +48,12 @@ func main() {
 	listen := flag.String("listen", "0.0.0.0:19132", "Client listener address")
 	backend := flag.String("backend", "http://127.0.0.1:19134", "Backend URL: http(s)://host:port or raknet://host:port")
 	adapter := flag.String("adapter", "127.0.0.1:19138", "Loopback Java native-batch adapter")
-	local := flag.String("local-ip", "", "Optional local IPv4 filter for ICE candidates (default: automatic interface discovery)")
+	var frontICE iceConfig
+	flag.StringVar(&frontICE.local, "local-ip", "", "Local IPv4 interface for frontend ICE")
+	flag.IntVar(&frontICE.min, "ice-port-min", defaultICEMin, "First frontend ICE UDP port")
+	flag.IntVar(&frontICE.max, "ice-port-max", defaultICEMax, "Last frontend ICE UDP port (equal endpoints enable mux)")
+	flag.StringVar(&frontICE.public, "ice-public-address", "", "External IPv4 address for frontend ICE")
+	flag.IntVar(&frontICE.publicPort, "ice-public-port", 0, "External UDP port for single-port ICE (0 keeps the bound port)")
 	keyPath := flag.String("identity", "keys/nethernet-identity.pem", "Persistent public NetherNet listener identity key")
 	backendAuth := flag.String("backend-auth", "private", "Backend identity: private, pmmp-ng, or geyser")
 	backendSigningKey := flag.String("backend-signing-key", "", "RSA private key for the pinned PMMP-NG backend")
@@ -97,12 +98,12 @@ func main() {
 	if *backendAuth != "pmmp-ng" && signer != nil {
 		log.Fatal("-backend-signing-key requires -backend-auth pmmp-ng")
 	}
-	if err := run(*listen, *backend, *adapter, *local, *keyPath, *backendAuth, signer); err != nil {
+	if err := run(*listen, *backend, *adapter, frontICE, *keyPath, *backendAuth, signer); err != nil {
 		slog.Error("proxy stopped", "error", err)
 		os.Exit(1)
 	}
 }
-func run(listen, backend, adapter, local, keyPath, backendAuth string, signer *rsa.PrivateKey) error {
+func run(listen, backend, adapter string, frontICE iceConfig, keyPath, backendAuth string, signer *rsa.PrivateKey) error {
 	rakNetAddress, err := rakNetBackendAddress(backend)
 	if err != nil {
 		return err
@@ -128,11 +129,15 @@ func run(listen, backend, adapter, local, keyPath, backendAuth string, signer *r
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
 		return fmt.Errorf("batch adapter must be loopback")
 	}
-	api, err := rtcAPI(local, true)
+	var listenerConfig nethernet.ListenConfig
+	mux, err := frontICE.configure(&listenerConfig)
 	if err != nil {
 		return err
 	}
-	backendAPI, err := rtcAPI("", true)
+	if mux != nil {
+		defer mux.Close()
+	}
+	backendAPI, err := backendRTCAPI()
 	if err != nil {
 		return err
 	}
@@ -156,11 +161,11 @@ func run(listen, backend, adapter, local, keyPath, backendAuth string, signer *r
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go mirrorBackendStatus(ctx, h, backend, rakNetAddress)
-	l, err := (nethernet.ListenConfig{API: api, DisableTrickleICE: true, AllowAnonymous: false,
-		IssueServerIdentity: func(context.Context) (*nethernet.Identity, error) {
-			return nethernet.ServerIdentity(key, "")
-		},
-	}).Listen(h)
+	listenerConfig.DisableTrickleICE = true
+	listenerConfig.IssueServerIdentity = func(context.Context) (*nethernet.Identity, error) {
+		return nethernet.ServerIdentity(key, "")
+	}
+	l, err := listenerConfig.Listen(h)
 	if err != nil {
 		return err
 	}

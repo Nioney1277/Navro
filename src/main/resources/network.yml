@@ -25,5 +25,10 @@ backend-encryption: false
 backend-signing-key: keys/navro-backend.pem
 
 local-ip: ""
+# NetherNet frontend UDP range (inclusive). Equal endpoints share one socket.
+ice-port-range: [19210, 19273]
+# Optional external IPv4 address. A public port of 0 keeps the local port numbers.
+ice-public-address: ""
+ice-public-port: 0
 block-palettes: []
 backend-state-sync: false
