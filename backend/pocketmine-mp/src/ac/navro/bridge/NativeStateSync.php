@@ -159,8 +159,9 @@ final class NativeStateSync{
     }
 
     private function beforeWorldPacket(DataPacketSendEvent $event) : void{
-        if(count($event->getTargets()) === 1){
-            $session = $event->getTargets()[0];
+        $targets = $event->getTargets();
+        if(count($targets) === 1){
+            $session = $targets[array_key_first($targets)];
             if($this->bridgeCommands($session)){
                 $event->setPackets(array_map(static fn($packet) => $packet instanceof \pocketmine\network\mcpe\protocol\AvailableCommandsPacket
                     ? CommandHints::apply($packet) : $packet, $event->getPackets()));
@@ -169,14 +170,14 @@ final class NativeStateSync{
         foreach($event->getPackets() as $packet){
 
             if($packet instanceof StartGamePacket && !$packet->blockNetworkIdsAreHashes){
-                foreach($event->getTargets() as $session){
+                foreach($targets as $session){
                     if($this->plugin->trusts($session)){
                         $this->sendRuntimePalette($session);
                     }
                 }
             }
             if($packet instanceof UpdateBlockPacket || $packet instanceof UpdateSubChunkBlocksPacket){
-                foreach($event->getTargets() as $session){
+                foreach($targets as $session){
                     $state = $this->sessions[$session] ?? null;
                     $player = $session->getPlayer();
                     if($state !== null && $player !== null){
