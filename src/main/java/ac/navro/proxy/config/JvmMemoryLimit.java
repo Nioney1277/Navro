@@ -61,6 +61,15 @@ public final class JvmMemoryLimit {
     }
 
     public static void apply(String mainClass, String[] args) throws Exception {
+
+        String launcher = System.getProperty("navro.launcher.pid");
+        if (launcher != null) {
+            long launcherPid = Long.parseLong(launcher);
+            ProcessHandle parent = ProcessHandle.current().parent()
+                    .filter(process -> process.pid() == launcherPid)
+                    .orElseThrow(() -> new IllegalStateException("Navro launcher has exited"));
+            parent.onExit().thenRun(() -> System.exit(0));
+        }
         long bytes = NetworkConfig.loadMaxMemory();
         if (bytes == 0 || Long.toString(bytes).equals(System.getProperty(APPLIED))) return;
 
@@ -70,6 +79,7 @@ public final class JvmMemoryLimit {
         var command = new ArrayList<String>();
         command.add(Path.of(System.getProperty("java.home"), "bin", executable).toString());
         command.addAll(jvmArguments(bytes, ManagementFactory.getRuntimeMXBean().getInputArguments()));
+        command.add("-Dnavro.launcher.pid=" + ProcessHandle.current().pid());
         command.addAll(List.of("-cp", System.getProperty("java.class.path"), mainClass));
         command.addAll(List.of(args));
         System.out.println("[Navro] Java maximum heap: " + bytes / MIB + " MiB (max-memory; restart required to change)");

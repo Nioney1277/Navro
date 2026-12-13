@@ -14,6 +14,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 public record NetworkConfig(String frontend, String listen, String backendTransport, String backendAddress,
                      String backendAuth, String backendType, int adapterPort, boolean smoothSetback,
                      boolean backendEncryption, Path backendSigningKey, String localIp,
+                     int icePortMin, int icePortMax, String icePublicAddress, int icePublicPort,
                      List<Path> blockPalettes, boolean backendStateSync, boolean allowOfflineLogin) {
     private static final Path FILE = Path.of("plugins", "Navro", "network.yml");
 
@@ -58,6 +59,12 @@ public record NetworkConfig(String frontend, String listen, String backendTransp
         String backendTransport = string(values, "backend-transport", "raknet").toLowerCase(java.util.Locale.ROOT);
         String auth = string(values, "backend-auth", "auto").toLowerCase(java.util.Locale.ROOT);
         if (auth.equals("auto")) auth = backendTransport.equals("nethernet") ? "private" : "native";
+        Object range = values.containsKey("ice-port-range") ? values.get("ice-port-range") : List.of(19210, 19273);
+        if (!(range instanceof List<?> ports) || ports.size() != 2
+                || !(ports.get(0) instanceof Integer min) || !(ports.get(1) instanceof Integer max)
+                || min < 1 || max > 65535 || min > max) {
+            throw new IOException("ice-port-range must be [min, max] with 1 <= min <= max <= 65535");
+        }
         var config = new NetworkConfig(
                 string(values, "frontend", "raknet").toLowerCase(java.util.Locale.ROOT),
                 string(values, "listen", "0.0.0.0:19132"),
@@ -70,6 +77,7 @@ public record NetworkConfig(String frontend, String listen, String backendTransp
                 bool(values, "backend-encryption", false),
                 Path.of(string(values, "backend-signing-key", "keys/navro-backend.pem")),
                 string(values, "local-ip", ""),
+                min, max, string(values, "ice-public-address", "").trim(), integer(values, "ice-public-port", 0),
                 strings(values, "block-palettes").stream().map(Path::of).toList(),
                 bool(values, "backend-state-sync", false),
                 bool(values, "allow-offline-login", false));
@@ -98,6 +106,10 @@ public record NetworkConfig(String frontend, String listen, String backendTransp
         if (backendType.equals("bds") == false && !backendType.equals("navro"))
             throw new IOException("backend-type must be navro or bds");
         if (adapterPort < 1 || adapterPort > 65535) throw new IOException("adapter-port must be between 1 and 65535");
+        if (icePublicPort < 0 || icePublicPort > 65535 || (icePublicPort != 0 && icePortMin != icePortMax))
+            throw new IOException("ice-public-port must be 0 or a single mapped UDP port for a single-port range");
+        if (icePublicPort != 0 && icePublicAddress.isEmpty())
+            throw new IOException("ice-public-port requires ice-public-address");
         if (!validHostPort(listen)) throw new IOException("listen must be host:port");
         if (backendTransport.equals("raknet")) {
             if (!backendAuth.equals("native") && !backendAuth.equals("pmmp-ng"))
