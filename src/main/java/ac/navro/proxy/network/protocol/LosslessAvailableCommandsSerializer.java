@@ -3,6 +3,7 @@ package ac.navro.proxy.network.protocol;
 import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.longs.LongObjectPair;
 import java.util.*;
+import java.util.function.Consumer;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.v898.Bedrock_v898;
 import org.cloudburstmc.protocol.bedrock.codec.v898.serializer.AvailableCommandsSerializer_v898;
@@ -21,6 +22,30 @@ public final class LosslessAvailableCommandsSerializer extends AvailableCommands
     public LosslessAvailableCommandsSerializer(int protocol) {
         super(protocol >= 975 ? ModernParameters.parameters() : LegacyParameters.parameters());
     }
+
+    @Override
+    public void deserialize(ByteBuf buffer, BedrockCodecHelper helper, AvailableCommandsPacket packet) {
+        List<String> enumValues = new ArrayList<>();
+        List<String> subCommandValues = new ArrayList<>();
+        List<String> postFixes = new ArrayList<>();
+        List<CommandEnumData> enums = new ArrayList<>();
+        List<ChainedSubCommandData> subCommandData = new ArrayList<>();
+        List<CommandEnumData> softEnums = new ArrayList<>();
+        Set<Consumer<List<CommandEnumData>>> softEnumReferences = new HashSet<>();
+
+        helper.readArray(buffer, enumValues, helper::readString);
+        helper.readArray(buffer, subCommandValues, helper::readString);
+        helper.readArray(buffer, postFixes, helper::readString);
+        this.readEnums(buffer, helper, enumValues, enums);
+        helper.readArray(buffer, subCommandData,
+                (buf, codecHelper) -> this.readSubCommand(buf, codecHelper, subCommandValues));
+        helper.readArray(buffer, packet.getCommands(), (buf, codecHelper) ->
+                this.readCommand(buf, codecHelper, enums, postFixes, softEnumReferences, subCommandData));
+        helper.readArray(buffer, softEnums, buf -> helper.readCommandEnum(buf, true));
+        this.readConstraints(buffer, helper, enums, enumValues);
+        softEnumReferences.forEach(reference -> reference.accept(softEnums));
+    }
+
     @Override
     public void serialize(ByteBuf buffer, BedrockCodecHelper helper, AvailableCommandsPacket packet) {
         SequencedHashSet<String> enumValues = new SequencedHashSet<>();
@@ -98,6 +123,17 @@ public final class LosslessAvailableCommandsSerializer extends AvailableCommands
         helper.writeArray(buffer, enumConstraints, this::writeEnumConstraint);
     }
 
+
+    @Override protected ChainedSubCommandData readSubCommand(ByteBuf buffer, BedrockCodecHelper helper,
+                                                            List<String> values) {
+        var data = new ChainedSubCommandData(helper.readString(buffer));
+        helper.readArray(buffer, data.getValues(), buf -> {
+            int first = VarInts.readUnsignedInt(buf), second = VarInts.readUnsignedInt(buf);
+            return new ChainedSubCommandData.Value(first == -1 ? null : values.get(first),
+                    second == -1 ? null : values.get(second));
+        });
+        return data;
+    }
 
     @Override protected void writeSubCommand(ByteBuf buffer, BedrockCodecHelper helper,
                                              List<String> values, ChainedSubCommandData data) {
