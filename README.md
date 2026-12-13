@@ -34,32 +34,32 @@ backend-address: 127.0.0.1:19133
 backend-auth: auto
 ```
 
-**NetherNet frontend and private PocketMine-MP-NG backend**
+**NetherNet frontend and backend**
 
 ```yaml
 frontend: nethernet
-listen: 0.0.0.0:19136
+listen: 0.0.0.0:19132
 backend-transport: nethernet
-backend-address: http://127.0.0.1:19135
-backend-auth: pmmp-ng
-backend-signing-key: keys/navro-backend.pem
+backend-address: http://127.0.0.1:19133
+backend-auth: auto
 ice-port-range: [19210, 19273]
 ```
 
-Enable the bridge's private NetherNet listener on TCP 19135 and install the matching public key in its data directory.
-The frontend uses TCP 19136 for signaling and the inclusive UDP range above for ICE.
+Navro listens on TCP 19132 for client signaling and uses UDP 19210–19273 for ICE by default.
+In this example, the backend listens on TCP 19133 on the same machine.
+For NetherNet backends, `backend-auth: auto` selects `private` authentication.
 
 For a single UDP port behind NAT, update these entries in the same `network.yml`. Equal endpoints enable UDP multiplexing.
 
 ```yaml
 local-ip: "192.168.1.10"
-ice-port-range: [20001, 20001]
+ice-port-range: [19210, 19210]
 ice-public-address: "203.0.113.5"
 ice-public-port: 0
 ```
 
 Replace the example IPs with the proxy's local interface and public IPv4 address.
-Forward TCP 19136 and UDP 20001 to the proxy. If the external UDP port differs, set `ice-public-port` to that port. Zero preserves the local port number.
+Forward TCP 19132 and UDP 19210 to the proxy. If the external UDP port differs, set `ice-public-port` to that port. Zero preserves the local port number.
 
 Start Navro from the extracted distribution:
 
